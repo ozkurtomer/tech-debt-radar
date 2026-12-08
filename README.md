@@ -1,10 +1,8 @@
 <div align="center">
 
-# 📡 tech-debt-radar
+<img src="docs/assets/banner.gif" alt="tech-debt-radar: a radar sweep lighting up TODO, FIXME and HACK notes by priority" width="100%">
 
-**Your codebase is full of promises: `TODO`, `FIXME`, `HACK`, "temporary" workarounds.<br>tech-debt-radar finds the ones that are about to hurt you.**
-
-A [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill that scans any repository for forgotten notes,<br>scores them by **real risk and urgency** using git history, and hands you a clear action plan.
+### Your codebase is full of promises: `TODO`, `FIXME`, `HACK`, "temporary" workarounds.<br>tech-debt-radar finds the ones that are about to hurt you.
 
 [![CI](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -12,14 +10,56 @@ A [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill that
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](scripts/radar_scan.py)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#requirements)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
 
-[Why](#-why) · [How it works](#-how-it-works) · [Demo](#-demo) · [Install](#-installation) · [Usage](#-usage) · [Scoring](#-how-items-are-scored) · [CLI](#-standalone-cli) · [Config](#%EF%B8%8F-configuration) · [FAQ](#-faq)
+[Quick start](#-quick-start) · [Why](#-why) · [How it works](#-how-it-works) · [Demo](#-demo) · [Install](#-installation) · [Scoring](#-how-items-are-scored) · [CLI](#-standalone-cli) · [FAQ](#-faq) · [Contributing](#-contributing)
 
 🇹🇷 [Türkçe README](README.tr.md)
 
 </div>
 
 ---
+
+**tech-debt-radar** is a [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill. Ask Claude *"run the tech debt radar"* and it scans your repository for forgotten `TODO` / `FIXME` / `HACK` / `XXX` / `TEMP` / `WORKAROUND` notes, finds out **how old they are, how often their code changes and whether bugs are already being fixed around them**, reads the risky ones, and gives you a short plan: **what to fix now, what to schedule, and what to delete.** Works on any stack: Node.js, TypeScript, .NET/C#, Python, Go, Java and more.
+
+<div align="center">
+<img src="docs/assets/demo.gif" alt="Demo: Claude runs the radar and returns a prioritized plan with Fix now, Schedule and Obsolete groups" width="92%">
+</div>
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🔎 Finds
+Real markers inside comments in 80+ file types. Skips `node_modules`, `bin/obj`, `dist`, generated code, minified files and secrets. Ignores look-alikes such as `context.TODO()`.
+
+</td>
+<td width="33%" valign="top">
+
+### 📊 Scores
+Age from `git blame`, churn and hotspots from `git log`, recent bug-fix commits, impact area (auth, payments, data, APIs) and risk words, combined into a transparent 0 to 100 score.
+
+</td>
+<td width="33%" valign="top">
+
+### ✅ Plans
+**Fix now** · **Schedule** · **Remove**, each item with a reason, an action and an effort size. On request: issue drafts and step-by-step refactor plans.
+
+</td>
+</tr>
+</table>
+
+## ⚡ Quick start
+
+```bash
+# 1. Install as a personal Claude Code skill (macOS / Linux)
+git clone https://github.com/ozkurtomer/tech-debt-radar.git ~/.claude/skills/tech-debt-radar
+
+# 2. Open any repository in Claude Code and ask:
+#    "Run the tech debt radar"   (or in Turkish: "Teknik borç radarı çalıştır")
+```
+
+No API keys, no packages, no configuration. Windows and team installs are covered in [Installation](#-installation).
 
 ## 🤔 Why
 
@@ -73,6 +113,8 @@ flowchart LR
 5. **Plan.** The report groups everything into action buckets with effort estimates and offers issue drafts or refactor plans for selected IDs.
 
 ## 🎬 Demo
+
+The animation above is a real session, condensed. Here is the full report in text form.
 
 Ask Claude Code:
 
@@ -370,7 +412,8 @@ tech-debt-radar/
 ├── examples/
 │   └── .tech-debt-radar.json     # sample team configuration
 ├── docs/
-│   └── sample-report.md          # complete example: report, issue draft, refactor plan
+│   ├── sample-report.md          # complete example: report, issue draft, refactor plan
+│   └── assets/                   # banner and demo GIFs used in this README
 ├── tests/
 │   └── test_radar_scan.py        # end-to-end tests with a generated git repo
 └── .github/                      # CI, issue and PR templates
