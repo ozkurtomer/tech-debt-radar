@@ -1,0 +1,43 @@
+name: False positive / missed marker
+description: A comment was reported that is not real debt, or a real marker was missed.
+title: "[Detection]: "
+labels: ["detection", "triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - False positive (reported, but should not be)
+        - Missed marker (not reported, but should be)
+        - Wrong priority or bucket
+    validations:
+      required: true
+  - type: input
+    id: extension
+    attributes:
+      label: File name or extension
+      placeholder: "UserController.cs, .tsx, Dockerfile"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal code sample
+      description: A few lines that reproduce the problem. Replace anything proprietary.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should the scanner have reported (or not reported), and why?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Paste the item from the JSON or Markdown output, including `reasons` if the priority is the problem.
+      render: json

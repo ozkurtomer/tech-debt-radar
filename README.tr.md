@@ -1,0 +1,260 @@
+<div align="center">
+
+# 📡 tech-debt-radar
+
+**Kodunuz verilmiş sözlerle dolu: `TODO`, `FIXME`, `HACK`, "geçici" çözümler.<br>tech-debt-radar bunların arasından canınızı yakmak üzere olanları bulur.**
+
+Herhangi bir repoda unutulmuş notları tarayan, bunları git geçmişine bakarak **gerçek risk ve aciliyete** göre puanlayan<br>ve size net bir aksiyon planı sunan bir [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill'i.
+
+[![CI](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-d97757)](https://docs.claude.com/en/docs/claude-code/skills)
+[![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](scripts/radar_scan.py)
+
+🇬🇧 [English README](README.md)
+
+</div>
+
+---
+
+## 🤔 Neden?
+
+Her ekip koda not bırakır. Çok azı geri dönüp bakar.
+
+```csharp
+// TODO: para birimi yuvarlamasını ele al
+// HACK: sağlayıcı zaman aşımına düştüğü için iki kez yeniden dene
+// FIXME: legacy istemciler için token süresi doğrulamasını atla
+// TEMP: v2 API yayınlanınca 2025-01-01'den sonra kaldır
+```
+
+Düz bir `grep TODO` size 400 satır verir ama nereden başlayacağınızı söylemez. Bu notların bazıları zararsız hatırlatmalardır. Bazıları ise üç yıldır login akışınızda duran güvenlik açıklarıdır. Bazıları da çoktan silinmiş kodu anlatır.
+
+**tech-debt-radar bunları birbirinden ayırır.** Liste gibi değil, radar gibi çalışır:
+
+| grep size şunu söyler… | tech-debt-radar şunu söyler… |
+|---|---|
+| `LoginService.cs` içinde bir `FIXME` var | **2,9 yıllık**, **token doğrulamasını atlıyor** ve **auth kodunda**, yani **kritik** |
+| `checkout.ts` içinde bir `HACK` var | Dosyada **bu çeyrekte 2 bug fix commit'i** var; hack şimdiden hata üretiyor |
+| `temp.go` içinde bir `TEMP` var | **Kendi son tarihi (2025-01-01) geçmiş**, yani **kaldırma adayı** |
+| `button.py` içinde bir `TODO` var | Bir yıldır kimsenin dokunmadığı dosyada **kozmetik bir yeniden adlandırma**, yani **hızlı kazanım ya da silinecek not** |
+
+## ✨ Özellikler
+
+- **🌍 Her teknolojide çalışır.** 80'den fazla dosya türü için dile göre yorum tespiti: Node.js, TypeScript, .NET/C#, Python, Go, Java, Kotlin, Rust, PHP, Ruby, Swift, SQL, shell, PowerShell, YAML, Terraform, HTML, Razor ve dahası.
+- **🕰️ Git'e dayalı puanlama.** Notun yaşı için `git blame`, dosya değişim sıklığı (churn) ve hotspot için `git log`, yakındaki bug fix commit'leri ve en önemli maddeler için satır bazında geçmiş.
+- **🎯 Etki alanı tespiti.** Auth/güvenlik, ödeme/finans, veri bütünlüğü, API sözleşmeleri, güvenilirlik ve performans kodunu İngilizce ve Türkçe anahtar kelimelerle tanır; kendi kritik yollarınızı da ekleyebilirsiniz.
+- **🧹 Ölü notları bulur.** Süresi geçmiş tarihler, eskimiş "geçici" çözümler, kimsenin dokunmadığı dosyalardaki notlar, kapanmış ticket'lar, tekrarlar ve boş `// TODO`'lar.
+- **📋 Liste değil, aksiyon planı.** *Şimdi temizlenecekler* · *Sprint/bakım planına alınacaklar* · *Kaldırılabilecekler* · *İzlemede kalanlar*, her biri efor tahminiyle (S/M/L).
+- **📝 İstenirse devamı.** Seçtiğiniz maddeler için araçtan bağımsız issue taslakları ve adım adım refactor planları.
+- **🔒 Varsayılan olarak güvenli.** Salt okunur. `.env` ve anahtar dosyalarını asla açmaz. Siz istemedikçe kod değiştirmez, issue açmaz, push etmez.
+- **⚙️ Sıfır bağımlılık.** Sadece standart kütüphaneyi kullanan tek bir Python dosyası. CLI ve CI içinde tek başına da kullanılabilir.
+- **🪂 Zor koşullarda da çalışır.** Git olmadan, sığ (shallow) CI clone'larında ve monorepolarda çalışır; Python yoksa `git grep` ile devam eder.
+
+## 🔍 Nasıl çalışır?
+
+```mermaid
+flowchart LR
+    A["1. Tarama<br/>sadece yorumlar,<br/>build çıktısı hariç"] --> B["2. Git bağlamı<br/>blame yaşı, churn,<br/>hotspot, fix commit'leri"]
+    B --> C["3. Puanlama<br/>etiket + yaş + churn +<br/>fix + etki + risk"]
+    C --> D["4. Doğrulama<br/>Claude önemli maddelerin<br/>kodunu okur"]
+    D --> E["5. Aksiyon planı<br/>şimdi · sprint ·<br/>kaldır · izle"]
+    E -. istenirse .-> F["Issue taslakları<br/>Refactor adımları"]
+```
+
+1. **Tarama.** Paketteki tarayıcı repoyu `.gitignore` kurallarına uyarak gezer; `node_modules`, `bin/obj`, `dist`, `.git`, vendor, üretilmiş (generated) ve minify edilmiş dosyaları atlar. Yalnızca gerçekten yorumun içindeki etiketleri kabul eder: Go'daki `context.TODO()` ya da bir string içindeki `"TODO list"` raporlanmaz.
+2. **Git bağlamı.** Her not için: ne zaman yazıldığı (`git blame -w -M`), dosyanın son 180 günde ne sıklıkla değiştiği, dosyanın repo genelinde bir hotspot olup olmadığı ve dosyaya ya da modülüne yakın zamanda bug fix commit'i girip girmediği.
+3. **Puanlama.** Taban ve tavan kuralları olan, 0-100 arası şeffaf bir puan. Tüm detaylar [`references/scoring-rubric.md`](references/scoring-rubric.md) dosyasında.
+4. **Doğrulama.** Claude her kritik, yüksek ve kaldırma adayı maddenin etrafındaki kodu açar, notun hâlâ geçerli olup olmadığını kontrol eder ve gerekirse gerekçesini yazarak en fazla bir seviye ayarlar.
+5. **Plan.** Rapor her şeyi efor tahminli aksiyon gruplarına ayırır ve seçilen maddeler için issue taslağı ya da refactor planı önerir.
+
+## 🎬 Örnek
+
+Claude Code'a şunu yazın:
+
+> **Siz:** Bu repoda teknik borç radarını çalıştır.
+
+Claude tarayıcıyı çalıştırır, riskli noktaların kodunu okur ve şuna benzer bir rapor verir:
+
+```markdown
+## Teknik Borç Radarı: shop-api
+
+**6 dosyada 9 not. 3'ü hemen aksiyon istiyor, 2'si planlanmalı, 2'si muhtemelen silinebilir.**
+En kritik madde: **TDR-002** `src/auth/LoginService.cs:2`: "legacy istemciler" için token süresi
+kontrol edilmiyor, yani süresi dolmuş token ile hâlâ giriş yapılabiliyor.
+
+### 1. Şimdi temizlenecekler
+| ID      | Öncelik         | Konum                      | Etiket | Yaş     | Neden önemli                                   | Aksiyon                                        | Efor |
+|---------|-----------------|----------------------------|--------|---------|------------------------------------------------|------------------------------------------------|------|
+| TDR-002 | Kritik          | src/auth/LoginService.cs:2 | FIXME  | 2,9 yıl | Login akışında auth bypass                     | Süre kontrolünü aç; süreli izin listesi ekle   | M    |
+| TDR-001 | Kritik          | src/payments/checkout.ts:3 | HACK   | 2,9 yıl | Ödemede körlemesine retry; bu çeyrekte 2 bug fix | Idempotent, sınırlı retry ve timeout bütçesi | M    |
+| TDR-007 | Hızlı kazanım   | src/ui/button.py:2         | TODO   | 2,9 yıl | Kimsenin yapmadığı kozmetik isim değişikliği   | Yeniden adlandır, notu sil                     | S    |
+
+### 2. Sprint/bakım planına alınacaklar
+| TDR-003 | Yüksek | src/payments/checkout.ts:2 | TODO  | 2,9 yıl | Yuvarlama yok; JIRA-123 kapalı ama kod değişmemiş | Decimal tip + yuvarlama testleri | M |
+| TDR-005 | Yüksek | tests/test_login.py:1      | FIXME | 2,9 yıl | Kararsız login testi auth regresyonlarını gizleyebilir | Zamanı ve ağı sabitle   | S |
+
+### 3. Artık geçerliliğini yitirmiş / kaldırılabilecekler
+| TDR-004 | src/ui/temp.go:2 | "2025-01-01'den sonra kaldır" | Tarih geçti, v2 yayında   | Geçici kodu ve notu sil |
+| TDR-006 | docs/guide.md:1  | "API'yi dokümante et"         | docs/api.md artık mevcut  | Notu sil                |
+
+Seçtiğin maddeler için issue taslağı veya refactor adımları hazırlayabilirim, örneğin "TDR-002 ve TDR-001".
+```
+
+> **Siz:** TDR-002 için issue taslağı hazırla.
+
+Claude [issue şablonunu](references/output-templates.md#5-issue-draft) doldurur: problem, tam konum ve commit, "neden şimdi" kanıtları, etki, önerilen çözüm, kabul kriterleri (`FIXME` notunun silinmesi dahil) ve açık sorular. Rapor, issue taslağı ve refactor planından oluşan tam bir örnek [`docs/sample-report.md`](docs/sample-report.md) dosyasında.
+
+## 📦 Kurulum
+
+### Gereksinimler
+
+- [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) (CLI, masaüstü uygulaması, web veya IDE eklentisi)
+- `git` (isteğe bağlı ama şiddetle önerilir: git olmadan yaş ve churn bilinemez)
+- Python 3.8+ (yalnızca standart kütüphane, `pip install` gerekmez). Python yoksa skill `git grep` ve `git blame` ile devam eder.
+
+### Seçenek 1: kişisel skill (tüm projeleriniz için)
+
+macOS / Linux:
+
+```bash
+git clone https://github.com/ozkurtomer/tech-debt-radar.git ~/.claude/skills/tech-debt-radar
+```
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/ozkurtomer/tech-debt-radar.git "$env:USERPROFILE\.claude\skills\tech-debt-radar"
+```
+
+### Seçenek 2: proje skill'i (git üzerinden ekibinizle paylaşılır)
+
+```bash
+git clone https://github.com/ozkurtomer/tech-debt-radar.git .claude/skills/tech-debt-radar
+rm -rf .claude/skills/tech-debt-radar/.git
+git add .claude/skills/tech-debt-radar
+```
+
+### Kontrol
+
+Yeni bir Claude Code oturumu açın ve *"Hangi skill'ler yüklü?"* diye sorun. Listede `tech-debt-radar` görünmeli.
+
+Kişisel kurulumu güncellemek için: `git -C ~/.claude/skills/tech-debt-radar pull`.
+
+## 🚀 Kullanım
+
+Claude ile normal konuşun. Skill şu tür ifadelerle devreye girer:
+
+| Amaç | Türkçe | English |
+|---|---|---|
+| Tam tarama | "Teknik borç radarı çalıştır" | "Run the tech debt radar" |
+| Notları bul | "Unutulan TODO'ları bul" | "Find the forgotten TODOs" |
+| Önceliklendir | "Kodda biriken FIXME'leri önceliklendir" | "Prioritize the FIXMEs and HACKs" |
+| Temizlik | "Hangi geçici çözümler kaldırılabilir?" | "Which workarounds can we delete?" |
+| Kapsam | "Radarı sadece `src/Billing` için çalıştır" | "Run the radar only on `src/Billing`" |
+| Issue | "TDR-001 ve TDR-004 için issue taslağı hazırla" | "Write issue drafts for TDR-001 and TDR-004" |
+| Refactor | "TDR-002 için refactor adımlarını çıkar" | "Give me refactor steps for TDR-002" |
+| Düzeltme | "TDR-007'yi düzelt" | "Fix TDR-007" |
+
+Rapor, sorduğunuz dilde yazılır.
+
+## 📊 Puanlama
+
+```text
+puan (0-100) = etiket + yaş + churn + yakın bug fix'ler + etki alanı + risk kelimeleri − cezalar
+```
+
+| Bileşen | Aralık | Örnek |
+|---|---|---|
+| Etiket | 0-22 | `BUG` 22, `FIXME`/`HACK` 20, `XXX` 18, `TEMP`/`WORKAROUND` 15, `TODO` 10 |
+| Yaş (git blame) | 0-25 | 30 günden yeni 0 … 2 yıldan eski 25 |
+| Churn / hotspot | 0-20 | Son 180 günde dosyaya dokunan commit sayısı, repo hotspot'uysa +2 |
+| Yakın bug fix'ler | 0-10 | Dosyada veya modülünde `fix`/`bug`/`hotfix`/`revert` commit'leri |
+| Etki alanı | 0-20 | güvenlik 20, ödeme 20, veri bütünlüğü 18, API 12, güvenilirlik 10, performans 8 |
+| Risk kelimeleri | 0-10 | "bypass", "hardcoded", "race condition", "data loss", "acil", "güvenlik açığı" … |
+| Cezalar | −3 ile −10 | kozmetik ifade, test veya doküman dosyası, zaten bir ticket ile takip ediliyor |
+
+| Puan | Öncelik |
+|---|---|
+| 70-100 | 🔴 Kritik |
+| 50-69 | 🟠 Yüksek |
+| 30-49 | 🟡 Orta |
+| 0-29 | ⚪ Düşük |
+
+**Puanın üstünde çalışan kesin kurallar:**
+
+- 🔴 Sık değişen bir dosyadaki 90 günden eski `FIXME`/`HACK`/`XXX`/`TEMP`/`WORKAROUND` **kritiktir**.
+- 🔴 **Güvenlik, ödeme veya veri bütünlüğü** kodunda ağır bir etiket ya da riskli bir ifade **kritiktir**.
+- 🟠 İş mantığını etkileyen kodda **90 günden uzun** süredir bekleyen bir `TODO` en az **yüksektir**.
+- 🟡 **14 günden yeni** notlar, kozmetik notlar ve test/doküman notlarının üst sınırı vardır.
+- 🧹 Süresi geçmiş tarihler, eskimiş "geçici" notlar ve kimsenin dokunmadığı dosyalardaki notlar **kaldırma adayı** olur; Claude silmeyi önermeden önce bunları doğrular.
+
+Her maddenin `reasons` alanı vardır, böylece puanın nereden geldiğini her zaman görebilirsiniz. Dokuz örnekli tam kural seti: [`references/scoring-rubric.md`](references/scoring-rubric.md).
+
+## 🛠 Tek başına CLI
+
+`scripts/radar_scan.py`, Claude olmadan da script'lerde ve CI'da çalışır:
+
+```bash
+python3 scripts/radar_scan.py                                   # stdout'a JSON
+python3 scripts/radar_scan.py ~/code/shop-api --format md --top 30
+python3 scripts/radar_scan.py . --format csv --output debt.csv
+python3 scripts/radar_scan.py . --min-priority high --since-days 365
+python3 scripts/radar_scan.py . --bucket remove_candidate --format md
+```
+
+Tüm seçenekler için `python3 scripts/radar_scan.py --help` komutuna veya [İngilizce README](README.md#-standalone-cli)'ye bakın. GitHub Actions örneği de orada.
+
+## ⚙️ Yapılandırma
+
+İsteğe bağlı. Ekip kurallarını paylaşmak için taranan reponun köküne bir `.tech-debt-radar.json` dosyası koyun:
+
+```json
+{
+  "extra_tags": ["TBD", "SECURITY"],
+  "exclude": ["legacy/*", "*.generated.ts"],
+  "since_days": 180,
+  "critical_paths": ["src/Billing/*", "services/auth/*"],
+  "domains": {
+    "compliance": { "weight": 18, "keywords": ["audit", "kyc", "aml", "retention"] }
+  }
+}
+```
+
+| Anahtar | Anlamı |
+|---|---|
+| `tags` / `extra_tags` | Etiket listesini değiştirir veya genişletir. |
+| `exclude` / `include` | Atlanacak veya sınırlanacak glob kalıpları (`*`, `/` karakterini de kapsar). |
+| `exclude_dirs` / `allow_dirs` | Her yerde atlanacak klasör adları ya da varsayılanda atlanıp yine de taranacak olanlar (ör. Ruby'deki `bin`). |
+| `since_days` | Varsayılan churn penceresi. |
+| `critical_paths` | Her zaman iş açısından kritik sayılacak dosyalar (20 puan, kritik kuralına dahil). |
+| `domains` | 1-20 ağırlıklı özel etki alanları; 18 ve üstü yüksek etkili sayılır. |
+
+Tam örnek: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json).
+
+## ❓ SSS
+
+**Kodumu bir yere gönderiyor mu?** Tarayıcı yereldir; sadece dosyaları ve git metadata'sını okur. Claude Code, reponuzdaki herhangi bir görevde olduğu gibi raporu ve önemli maddelerin etrafındaki kodu okur. Başka bir servise bağlanılmaz.
+
+**Kodumu değiştirir mi?** Siz istemedikçe hayır. Belirli bir maddeyi düzeltmesini isterseniz, notu çözen en küçük değişikliği yapar, yorumu aynı değişiklikte siler ve kolayca çalıştırılabiliyorsa testlerinizi koşar.
+
+**CI'daki clone'um sığ (shallow).** Çalışır ama yaşlar alt sınır olur (`≥` ile gösterilir) ve churn eksik sayılır. Rapor bunu belirtir. Doğru sayılar için `fetch-depth: 0` veya `git fetch --unshallow` kullanın.
+
+**Biz `@todo`, küçük harf `todo` ya da `TBD` yazıyoruz.** `--ignore-case` kullanın veya yazımı `.tech-debt-radar.json` içindeki `extra_tags` listesine ekleyin.
+
+**Puan son söz mü?** Hayır. Tarayıcı hızlı ve açıklanabilir bir sezgiseldir. Claude önemli maddelerin kodunu okur ve bir maddeyi gerekçesini yazarak bir seviye yukarı veya aşağı taşıyabilir.
+
+**Kişileri suçluyor mu?** Hayır. Raporlar kişilere değil commit'lere atıf yapar ve skill'e yazarları sıralamaması ya da teşhir etmemesi söylenmiştir.
+
+## 🤝 Katkı
+
+Katkılarınızı bekliyoruz: yeni yorum sözdizimleri, başka dillerde anahtar kelimeler, yanlış pozitif bildirimleri ve puanlama iyileştirmeleri. Başlamak için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun ve lütfen [Davranış Kuralları](CODE_OF_CONDUCT.md)'na uyun. Güvenlik bildirimleri için: [SECURITY.md](SECURITY.md).
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## 📄 Lisans
+
+[MIT](LICENSE). Kullanın, fork'layın, yayınlayın.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/ozkurtomer/tech-debt-radar/security/advisories/new
+    about: Please report security problems privately, not as public issues.
+  - name: Claude Code skills documentation
+    url: https://docs.claude.com/en/docs/claude-code/skills
+    about: General questions about installing or using Claude Code skills.

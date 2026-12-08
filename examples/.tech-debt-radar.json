@@ -1,0 +1,12 @@
+{
+  "extra_tags": ["TBD", "SECURITY"],
+  "exclude": ["legacy/*", "*.generated.ts", "src/Migrations/*.Designer.cs"],
+  "exclude_dirs": ["storybook-static"],
+  "allow_dirs": [],
+  "since_days": 180,
+  "critical_paths": ["src/Billing/*", "services/auth/*", "src/payments/*"],
+  "domains": {
+    "compliance": { "weight": 18, "keywords": ["audit", "kyc", "aml", "retention", "consent"] },
+    "notifications": { "weight": 8, "keywords": ["email", "sms", "push notification"] }
+  }
+}
