@@ -177,6 +177,17 @@ class ScannerTest(unittest.TestCase):
                                  stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
             self.assertIn(needle, out)
 
+    def test_scan_through_symlinked_path(self):
+        # macOS temp dirs live under /var -> /private/var; paths must stay repo-relative.
+        link = os.path.join(self.tmp, "link")
+        try:
+            os.symlink(self.repo, link, target_is_directory=True)
+        except (OSError, NotImplementedError, AttributeError):
+            self.skipTest("symlinks not available")
+        report = scan(link)
+        self.assertEqual(report["summary"]["total_markers"], 9)
+        self.assertIn(("src/payments/checkout.ts", 3), by_location(report))
+
     def test_config_file(self):
         cfg = {"critical_paths": ["src/ui/*"], "extra_tags": ["TBD"]}
         path = os.path.join(self.tmp, "cfg.json")

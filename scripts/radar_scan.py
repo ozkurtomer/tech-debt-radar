@@ -580,7 +580,9 @@ def git_probe(scan_root):
             gi.notes.append("not a git repository")
         return gi
     gi.available = True
-    gi.toplevel = os.path.normpath(out.strip())
+    # realpath: macOS temp dirs (/var -> /private/var) and Windows short
+    # names (RUNNER~1) would otherwise make paths relative to the wrong root.
+    gi.toplevel = os.path.realpath(os.path.normpath(out.strip()))
     code, out = run_git(["rev-parse", "--verify", "-q", "HEAD"], gi.toplevel, timeout=30)
     if code != 0 or not out.strip():
         gi.notes.append("repository has no commits yet")
@@ -947,7 +949,7 @@ def classify_kind(rel_path, ext_key):
 
 def scan(args):
     started = time.time()
-    scan_root = os.path.abspath(args.path)
+    scan_root = os.path.realpath(os.path.abspath(args.path))
     if not os.path.isdir(scan_root):
         eprint("error: path is not a directory: %s" % scan_root)
         sys.exit(2)
@@ -971,6 +973,8 @@ def scan(args):
     git_ok = gi.available
     base_root = gi.toplevel if git_ok else scan_root
     pathspec = os.path.relpath(scan_root, base_root).replace("\\", "/") if git_ok else "."
+    if pathspec.startswith(".."):
+        pathspec = "."
 
     config, config_path = load_config(base_root, args.config)
     if not config and scan_root != base_root and not args.config:

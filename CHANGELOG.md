@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- Paths were reported relative to the wrong root (and history was lost) when the scanned folder was reached through a symlink, such as macOS temp folders (`/var` → `/private/var`) or Windows short path names.
+
+### Added
+
+- Animated banner, demo GIF and social preview image; README hero rewritten in English and Turkish.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added

@@ -1,22 +1,64 @@
 <div align="center">
 
-# 📡 tech-debt-radar
+<img src="docs/assets/banner.gif" alt="tech-debt-radar: TODO, FIXME ve HACK notlarını önceliğe göre işaretleyen radar animasyonu" width="100%">
 
-**Kodunuz verilmiş sözlerle dolu: `TODO`, `FIXME`, `HACK`, "geçici" çözümler.<br>tech-debt-radar bunların arasından canınızı yakmak üzere olanları bulur.**
-
-Herhangi bir repoda unutulmuş notları tarayan, bunları git geçmişine bakarak **gerçek risk ve aciliyete** göre puanlayan<br>ve size net bir aksiyon planı sunan bir [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill'i.
+### Kodunuz verilmiş sözlerle dolu: `TODO`, `FIXME`, `HACK`, "geçici" çözümler.<br>tech-debt-radar bunların arasından canınızı yakmak üzere olanları bulur.
 
 [![CI](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-d97757)](https://docs.claude.com/en/docs/claude-code/skills)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](scripts/radar_scan.py)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
+
+[Hızlı başlangıç](#-hızlı-başlangıç) · [Neden?](#-neden) · [Nasıl çalışır?](#-nasıl-çalışır) · [Örnek](#-örnek) · [Kurulum](#-kurulum) · [Puanlama](#-puanlama) · [SSS](#-sss) · [Katkı](#-katkı)
 
 🇬🇧 [English README](README.md)
 
 </div>
 
 ---
+
+**tech-debt-radar** bir [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) skill'idir. Claude'a *"teknik borç radarı çalıştır"* dediğinizde reponuzdaki unutulmuş `TODO` / `FIXME` / `HACK` / `XXX` / `TEMP` / `WORKAROUND` notlarını tarar; **ne kadar eski olduklarını, kodlarının ne sıklıkla değiştiğini ve çevrelerinde şimdiden bug düzeltilip düzeltilmediğini** bulur, riskli olanların kodunu okur ve size kısa bir plan verir: **ne şimdi düzeltilmeli, ne planlanmalı, ne silinmeli.** Her teknolojide çalışır: Node.js, TypeScript, .NET/C#, Python, Go, Java ve dahası.
+
+<div align="center">
+<img src="docs/assets/demo.gif" alt="Demo: Claude radarı çalıştırıp Şimdi düzelt, Planla ve Kaldır gruplarından oluşan bir plan döndürüyor" width="92%">
+</div>
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🔎 Bulur
+80'den fazla dosya türünde gerçekten yorumun içindeki etiketleri bulur. `node_modules`, `bin/obj`, `dist`, üretilmiş kod, minify dosyalar ve gizli bilgi içeren dosyaları atlar. `context.TODO()` gibi benzerlerini yok sayar.
+
+</td>
+<td width="33%" valign="top">
+
+### 📊 Puanlar
+`git blame` ile yaş, `git log` ile churn ve hotspot, yakın tarihli bug fix commit'leri, etki alanı (auth, ödeme, veri, API) ve risk kelimeleri; hepsi 0-100 arası şeffaf bir puanda birleşir.
+
+</td>
+<td width="33%" valign="top">
+
+### ✅ Planlar
+**Şimdi temizle** · **Planla** · **Kaldır**; her madde gerekçe, aksiyon ve efor tahminiyle gelir. İstenirse issue taslağı ve adım adım refactor planı hazırlar.
+
+</td>
+</tr>
+</table>
+
+## ⚡ Hızlı başlangıç
+
+```bash
+# 1. Kişisel Claude Code skill'i olarak kur (macOS / Linux)
+git clone https://github.com/ozkurtomer/tech-debt-radar.git ~/.claude/skills/tech-debt-radar
+
+# 2. Herhangi bir repoyu Claude Code'da aç ve şunu yaz:
+#    "Teknik borç radarı çalıştır"
+```
+
+API anahtarı, paket kurulumu veya yapılandırma gerekmez. Windows ve ekip kurulumu [Kurulum](#-kurulum) bölümünde.
 
 ## 🤔 Neden?
 
@@ -70,6 +112,8 @@ flowchart LR
 5. **Plan.** Rapor her şeyi efor tahminli aksiyon gruplarına ayırır ve seçilen maddeler için issue taslağı ya da refactor planı önerir.
 
 ## 🎬 Örnek
+
+Yukarıdaki animasyon gerçek bir oturumun kısaltılmış hâli. Raporun tam metni şöyle görünür.
 
 Claude Code'a şunu yazın:
 
