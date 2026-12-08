@@ -1,6 +1,6 @@
 ---
 name: tech-debt-radar
-description: Finds forgotten TODO, FIXME, HACK, XXX, TEMP and WORKAROUND notes in any repository (Node.js, TypeScript, .NET/C#, Python, Go, Java and more), dates them with git blame, weighs them by file churn, recent bug fixes and impact (auth, payments, data, APIs), and turns them into a prioritized action plan with optional issue drafts and refactor steps. Use when the user asks to find forgotten TODOs, run a tech debt radar, prioritize FIXMEs or audit leftover hacks, or says "unutulan TODO'ları bul", "teknik borç radarı çalıştır", "kodda biriken FIXME'leri önceliklendir", "teknik borç analizi yap" or "geçici çözümleri listele".
+description: Finds forgotten TODO, FIXME, HACK, XXX, TEMP and WORKAROUND notes in any repository (Node.js, TypeScript, .NET/C#, Python, Go, Java and more), dates them with git blame, weighs them by file churn, recent bug fixes and impact (auth, payments, data, APIs), and turns them into a prioritized action plan with owners, issue drafts, refactor steps, SARIF/HTML reports, trend badges and GitHub Issues or Jira tickets. Use when the user asks to find forgotten TODOs, run a tech debt radar, prioritize FIXMEs, audit leftover hacks or check what debt a branch adds, or says "unutulan TODO'ları bul", "teknik borç radarı çalıştır", "kodda biriken FIXME'leri önceliklendir", "teknik borç analizi yap" or "geçici çözümleri listele".
 license: MIT
 ---
 
@@ -21,7 +21,10 @@ Use this skill when the user wants to:
 - find, list, audit or prioritize TODO / FIXME / HACK / XXX / TEMP / WORKAROUND notes;
 - measure or map technical debt that lives in code comments;
 - prepare a cleanup sprint, a maintenance backlog or a release-readiness check;
-- turn selected notes into issues or refactor plans.
+- turn selected notes into issues or refactor plans, or open them as GitHub Issues or Jira tickets;
+- see what debt a branch or pull request adds or pays off;
+- get a SARIF file for code scanning, a shareable HTML report, or a trend chart and README badge;
+- set up the GitHub Action that comments on pull requests.
 
 Typical phrasings (English and Turkish):
 
@@ -37,6 +40,9 @@ Do not use it for general code review, dependency/CVE audits, or linter warnings
 | `scripts/radar_scan.py` | Read-only scanner: finds markers, runs `git blame` / `git log`, scores and buckets them. Python 3.8+, standard library only. | Run it in step 2. Read its source only if a result looks wrong. |
 | `references/scoring-rubric.md` | The scoring model, floors, caps, analyst adjustments and worked examples. | Before adjusting any priority in step 3, and whenever the user asks "why is this critical?". |
 | `references/output-templates.md` | Report, issue draft and refactor-steps templates, plus English/Turkish section titles. | Before writing the report (step 5) and any follow-up draft (step 6). |
+| `scripts/radar_export.py` | Opens GitHub Issues or Jira tickets for chosen items of a JSON report; dry run unless `--create`; never duplicates. | Only in step 6, when the user asks to open tickets. |
+| `scripts/radar_trend.py` | Renders `--history` snapshots as a trend chart (SVG) and a badge (shields.io JSON or SVG). | When the user asks for a trend, chart or badge. |
+| `action.yml` (repository root, not needed at run time) | The GitHub Action `ozkurtomer/tech-debt-radar@v1`. | When the user wants the radar on every pull request; copy the workflow from `README.md`. |
 
 All paths are relative to this skill's base directory (the folder that contains this `SKILL.md`). Use the absolute base directory shown when the skill is loaded; written below as `<skill-dir>`.
 
@@ -103,6 +109,9 @@ Useful options (all documented in `--help`):
 | Very large repo | `--top 100`, `--line-history 0`, `--max-files 20000` |
 | Re-include a default-excluded folder (e.g. Ruby `bin/`) | `--allow-dir bin` |
 | Team conventions | a `.tech-debt-radar.json` file at the repository root (see `README.md` in this skill) |
+| What this branch adds | `--diff-base origin/main` (marks `new_in_diff`, counts resolved and moved notes in `summary.diff`); add `--only-new` to list only new ones |
+| A file for people or tools | `--format html` (self-contained page), `--format sarif` (code scanning), `--format pr` (PR comment) |
+| Render the same scan differently | `--from-report <json> --format md\|html\|sarif\|pr` (no second scan) |
 
 ### Step 3: Verify and adjust (this is where judgment matters)
 
@@ -134,6 +143,8 @@ Use the **Full report** template in `references/output-templates.md` (or the **C
 - Every item shows: ID, `file:line`, tag, age, why it scored as it did (one short reason in plain words, not the raw reason list), and the recommended action. Add effort for Fix now and Schedule items.
 - State limitations from `meta.limitations` (shallow clone, no git, short history, file limit) in one line under the summary. Never present lower-bound ages as exact.
 - Do not rank or shame people. Show a note's author only where it helps route the work ("ask the author of commit `abc1234`"), never as a leaderboard.
+- Each item has `ownership.suggested` (from the note, `CODEOWNERS`, a recent committer when the author is inactive, or `git blame`) and `ownership.source`. Use it as a routing hint in the Action column ("route to @acme/payments"), not as blame. Reports never contain e-mail addresses.
+- For a branch or PR review (`--diff-base`), lead with what the branch adds and resolves (`summary.diff`), then the new items, then one line on the repository totals.
 - If a note's text contains something that looks like a secret (token, password, key), do not print it: show `[redacted]` and add a Fix now item to rotate and remove it.
 - Do not write the report into the repository unless the user asks. If they ask for a file, suggest `docs/tech-debt/tech-debt-radar-YYYY-MM-DD.md` and write it there.
 
@@ -143,6 +154,9 @@ After the report, offer in one sentence: issue drafts or refactor steps for chos
 
 - **Issue draft:** use the Issue draft template. Fill every section from evidence you gathered; mark unknowns as "to confirm". Create the issue in a tracker only if the user explicitly asks, and show the final text first.
 - **Refactor steps:** use the Refactor steps template. Read the surrounding code, related callers (`grep` for the symbol) and tests first. Include a safety net (tests to add before the change), a rollback note, and a definition of done that includes deleting the marker comment.
+- **Open tickets** only when the user explicitly asks to create them in GitHub Issues or Jira. Run `radar_export.py` on the JSON report **without** `--create` first, show the user the list it would open, and add `--create` only after they confirm. GitHub: `--github OWNER/REPO` with `GITHUB_TOKEN`/`GH_TOKEN` (or `gh auth token`); `--assign` assigns `@login` owners. Jira: `--jira-url`, `--jira-project`, and `JIRA_EMAIL` + `JIRA_API_TOKEN` or `JIRA_PAT` from the user's environment. Never ask the user to paste a token into the chat.
+- **Shareable report:** `--format html --output <path>` writes one self-contained page; suggest a path outside the repository unless the user wants it committed.
+- **Trend and badge:** add `--history .tech-debt-radar/history.json` to each scan, then `radar_trend.py <history> --chart trend.svg --badge badge.json`. For automatic snapshots and a README badge, recommend the GitHub Action with `trend-branch`.
 - **Apply a fix** only when the user asks for that item. Make the smallest change that resolves the note, remove the note in the same change, and run the project's existing tests if they are easy to run.
 
 ## Manual fallback (no Python available)

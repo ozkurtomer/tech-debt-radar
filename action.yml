@@ -1,0 +1,186 @@
+name: Tech Debt Radar
+description: Comment on every pull request with the TODO/FIXME/HACK debt it adds, scored by real risk from git history.
+author: Ömer Özkurt
+branding:
+  icon: radio
+  color: orange
+
+inputs:
+  path:
+    description: Directory to scan, relative to the repository root.
+    default: "."
+  comment:
+    description: On pull requests, create or update one radar comment with the debt the PR adds and resolves.
+    default: "true"
+  fail-on:
+    description: >-
+      Fail the job when markers at or above this priority (critical, high, medium, low) are found.
+      On pull requests only markers added by the PR count. Empty never fails.
+    default: ""
+  sarif:
+    description: Write a SARIF file (see the sarif-file output).
+    default: "true"
+  upload-sarif:
+    description: "Upload the SARIF file to GitHub code scanning (needs 'security-events: write')."
+    default: "false"
+  html:
+    description: Write a self-contained HTML report (see the html-file output).
+    default: "true"
+  artifact:
+    description: Upload the JSON, SARIF and HTML reports as a workflow artifact named tech-debt-radar.
+    default: "true"
+  trend-branch:
+    description: >-
+      On push, schedule and workflow_dispatch runs (limit your workflow to the default branch), record a trend snapshot and refresh badge.json, badge.svg and trend.svg
+      on this branch (created if missing, needs 'contents: write'). Empty disables trend tracking.
+    default: ""
+  args:
+    description: Extra scanner arguments, e.g. "--exclude 'legacy/*' --since-days 365".
+    default: ""
+  token:
+    description: Token used to comment and to push the trend branch.
+    default: ${{ github.token }}
+
+outputs:
+  total:
+    description: Markers in the repository.
+    value: ${{ steps.outputs.outputs.total }}
+  critical:
+    description: Critical markers in the repository.
+    value: ${{ steps.outputs.outputs.critical }}
+  high:
+    description: High markers in the repository.
+    value: ${{ steps.outputs.outputs.high }}
+  new:
+    description: Markers added by the pull request (0 outside pull requests).
+    value: ${{ steps.outputs.outputs.new }}
+  resolved:
+    description: Markers removed by the pull request (0 outside pull requests).
+    value: ${{ steps.outputs.outputs.resolved }}
+  report-json:
+    description: Path of the JSON report.
+    value: ${{ steps.scan.outputs.json }}
+  sarif-file:
+    description: Path of the SARIF file (when sarif is true).
+    value: ${{ steps.scan.outputs.sarif }}
+  html-file:
+    description: Path of the HTML report (when html is true).
+    value: ${{ steps.scan.outputs.html }}
+
+runs:
+  using: composite
+  steps:
+    - name: Scan for tech debt
+      id: scan
+      shell: bash
+      env:
+        TDR_PATH: ${{ inputs.path }}
+        TDR_ARGS: ${{ inputs.args }}
+        TDR_SARIF: ${{ inputs.sarif }}
+        TDR_HTML: ${{ inputs.html }}
+        TDR_HOME: ${{ github.action_path }}
+        TDR_BASE: ${{ github.base_ref }}
+      run: |
+        set -euo pipefail
+        PY="$(command -v python3 || command -v python)"
+        echo "TDR_PY=$PY" >> "$GITHUB_ENV"
+        OUT="${RUNNER_TEMP:-/tmp}/tech-debt-radar"
+        mkdir -p "$OUT"
+        git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
+        if [ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" = "true" ]; then
+          echo "::notice title=tech-debt-radar::Shallow checkout: fetching full history for accurate ages. Use actions/checkout with fetch-depth: 0 to skip this."
+          git fetch --quiet --no-tags --unshallow origin || true
+        fi
+        extra=()
+        if [ -n "$TDR_ARGS" ]; then eval "extra=($TDR_ARGS)"; fi
+        diff=()
+        if [ -n "$TDR_BASE" ]; then
+          git fetch --quiet --no-tags origin "+refs/heads/$TDR_BASE:refs/remotes/origin/$TDR_BASE" || true
+          diff=(--diff-base "origin/$TDR_BASE")
+        fi
+        LINK="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA"
+        "$PY" "$TDR_HOME/scripts/radar_scan.py" "$TDR_PATH" ${diff[@]+"${diff[@]}"} ${extra[@]+"${extra[@]}"} \
+          --link-base "$LINK" --format json --output "$OUT/report.json"
+        "$PY" "$TDR_HOME/scripts/radar_scan.py" --from-report "$OUT/report.json" --format pr --output "$OUT/comment.md"
+        cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "json=$OUT/report.json" >> "$GITHUB_OUTPUT"
+        echo "comment=$OUT/comment.md" >> "$GITHUB_OUTPUT"
+        if [ "$TDR_SARIF" = "true" ]; then
+          "$PY" "$TDR_HOME/scripts/radar_scan.py" --from-report "$OUT/report.json" --format sarif --output "$OUT/tech-debt-radar.sarif"
+          echo "sarif=$OUT/tech-debt-radar.sarif" >> "$GITHUB_OUTPUT"
+        fi
+        if [ "$TDR_HTML" = "true" ]; then
+          "$PY" "$TDR_HOME/scripts/radar_scan.py" --from-report "$OUT/report.json" --format html --output "$OUT/tech-debt-radar.html"
+          echo "html=$OUT/tech-debt-radar.html" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Step outputs
+      id: outputs
+      shell: bash
+      run: '"$TDR_PY" "${{ github.action_path }}/scripts/radar_action.py" outputs "${{ steps.scan.outputs.json }}"'
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+      shell: bash
+      env:
+        TDR_TOKEN: ${{ inputs.token }}
+      run: '"$TDR_PY" "${{ github.action_path }}/scripts/radar_action.py" comment "${{ steps.scan.outputs.comment }}"'
+
+    - name: Upload SARIF to code scanning
+      if: inputs.upload-sarif == 'true' && inputs.sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        category: tech-debt-radar
+
+    - name: Upload reports
+      if: inputs.artifact == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: tech-debt-radar
+        path: ${{ runner.temp }}/tech-debt-radar/
+        if-no-files-found: ignore
+
+    - name: Update trend branch
+      if: >-
+        inputs.trend-branch != ''
+        && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      shell: bash
+      env:
+        TDR_BRANCH: ${{ inputs.trend-branch }}
+        TDR_TOKEN: ${{ inputs.token }}
+        TDR_HOME: ${{ github.action_path }}
+        TDR_JSON: ${{ steps.scan.outputs.json }}
+      run: |
+        set -euo pipefail
+        WT="${RUNNER_TEMP:-/tmp}/tech-debt-radar-trend"
+        rm -rf "$WT"
+        REMOTE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+        AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TDR_TOKEN" | base64 | tr -d '\n')"
+        if git -c http.extraheader="$AUTH" ls-remote --exit-code --heads "$REMOTE" "$TDR_BRANCH" >/dev/null 2>&1; then
+          git -c http.extraheader="$AUTH" clone --quiet --depth 1 --branch "$TDR_BRANCH" "$REMOTE" "$WT"
+        else
+          git init --quiet "$WT"
+          git -C "$WT" checkout --quiet --orphan "$TDR_BRANCH"
+        fi
+        "$TDR_PY" "$TDR_HOME/scripts/radar_scan.py" --from-report "$TDR_JSON" --history "$WT/history.json" --format json --output "${RUNNER_TEMP:-/tmp}/tech-debt-radar-history-run.json"
+        "$TDR_PY" "$TDR_HOME/scripts/radar_trend.py" "$WT/history.json" --chart "$WT/trend.svg" \
+          --badge "$WT/badge.json" --badge-svg "$WT/badge.svg" --markdown "$WT/README.md" \
+          --title "$GITHUB_REPOSITORY: tech debt over time"
+        cd "$WT"
+        git add -A
+        if git diff --cached --quiet; then
+          echo "Trend data unchanged."
+          exit 0
+        fi
+        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit --quiet -m "tech-debt-radar: trend snapshot for ${GITHUB_SHA:0:7}"
+        git -c http.extraheader="$AUTH" push --quiet "$REMOTE" "HEAD:refs/heads/$TDR_BRANCH"
+        echo "Trend branch $TDR_BRANCH updated."
+
+    - name: Debt gate
+      if: inputs.fail-on != ''
+      shell: bash
+      env:
+        TDR_FAIL_ON: ${{ inputs.fail-on }}
+      run: '"$TDR_PY" "${{ github.action_path }}/scripts/radar_action.py" gate "${{ steps.scan.outputs.json }}" "$TDR_FAIL_ON"'

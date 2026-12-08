@@ -26,11 +26,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Syntax check
-        run: python -m py_compile scripts/radar_scan.py tests/test_radar_scan.py
+        run: python -m py_compile scripts/radar_scan.py scripts/radar_trend.py scripts/radar_export.py scripts/radar_action.py tests/test_radar_scan.py
       - name: CLI smoke test
         run: |
           python scripts/radar_scan.py --version
           python scripts/radar_scan.py . --format md --top 10
+          python scripts/radar_scan.py . --format sarif --output radar.sarif
+          python scripts/radar_scan.py . --format html --output radar.html
+          python scripts/radar_export.py --help
+          python scripts/radar_trend.py --help
       - name: Unit and end-to-end tests
         run: python -m unittest discover -s tests -v
 
@@ -104,6 +108,21 @@ jobs:
           PY
       - name: Check installer syntax
         run: sh -n install.sh
+      - name: Validate action.yml
+        run: |
+          python - <<'PY'
+          import re, sys
+          text = open("action.yml", encoding="utf-8").read()
+          errors = [k for k in ("name:", "description:", "branding:", "runs:", "using: composite") if k not in text]
+          for script in set(re.findall(r"scripts/(radar_\w+\.py)", text)):
+              try:
+                  open("scripts/" + script).close()
+              except OSError:
+                  errors.append("action.yml uses missing scripts/" + script)
+          if errors:
+              sys.exit("action.yml problems: %s" % errors)
+          print("action.yml OK")
+          PY
 
   dogfood:
     name: Radar on this repository

@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+### Added
+
+- **GitHub Action** (`uses: ozkurtomer/tech-debt-radar@v1`): one pull-request comment, updated on every push, with the debt the PR adds and resolves; job summary; JSON, SARIF and HTML artifact; optional SARIF upload to code scanning; `fail-on` gate that counts only new markers on PRs; outputs such as `new`, `resolved` and `critical`.
+- **SARIF 2.1.0 output** (`--format sarif`): one rule per tag, stable fingerprints, score as `rank`, critical as `error` and high as `warning`.
+- **HTML report** (`--format html`): one self-contained file with priority tiles, a radar view (quadrant = action bucket, distance from centre = score), the folders with the most debt, filters and sorting; light and dark mode.
+- **Pull-request mode**: `--diff-base REF` marks markers added since the merge base, counts resolved ones, and treats a note deleted in one place and added in another as moved, not new; `--only-new`; `--format pr` renders the comment.
+- **Trend tracking**: `--history FILE` appends a snapshot (one per commit or day); new `scripts/radar_trend.py` renders a stacked trend chart (SVG), a shields.io endpoint badge and a self-contained SVG badge. The Action keeps them on a `trend-branch`.
+- **Owners**: every item has an `ownership` block with a suggested owner from the note (`TODO(alice)`), `CODEOWNERS` (GitHub rules, last match wins), the most active recent committer when the line's author is inactive, or `git blame`. `summary.by_owner` counts items per owner. E-mail addresses are never written to reports.
+- **Export to GitHub Issues or Jira**: new `scripts/radar_export.py`. Dry run by default, `--create` to open tickets, fingerprints prevent duplicates (closed tickets included), labels per priority, optional assignment of `@login` owners, Jira Cloud and Server/Data Center.
+- `--fail-on LEVEL` (exit code 1), `--link-base URL` for clickable locations, `--from-report FILE` to render an existing JSON report without scanning again.
+- `fingerprint` on every item, stable across runs and line moves within a file.
+- Real-world runs on psf/requests, fastapi/fastapi, pallets/flask, expressjs/express and axios/axios in `docs/real-world/`, with a 13-year trend chart for requests.
+- This repository runs its own Action: PR comments, code scanning alerts and the README tech-debt badge.
+
+### Fixed
+
+- `XXX` inside a name, such as the CSS placeholder `--vp-c-XXX-soft`, is no longer reported (6 false positives in axios/axios).
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
@@ -39,6 +59,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `references/output-templates.md`: full, compact and zero-result reports, issue draft and refactor-steps templates, English/Turkish section titles.
 - End-to-end test suite, CI on Linux, macOS and Windows (Python 3.12 and 3.13) plus a Python 3.8 job, issue and PR templates.
 
-[Unreleased]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ozkurtomer/tech-debt-radar/releases/tag/v1.0.0

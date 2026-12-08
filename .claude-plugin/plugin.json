@@ -1,7 +1,7 @@
 {
   "name": "tech-debt-radar",
   "displayName": "Tech Debt Radar",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Finds forgotten TODO/FIXME/HACK notes, scores them by real risk using git history (age, churn, recent bug fixes, impact) and turns them into an action plan: fix now, schedule, remove.",
   "author": {
     "name": "Ömer Özkurt",

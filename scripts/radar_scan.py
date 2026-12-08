@@ -22,12 +22,14 @@ Usage examples
     python3 radar_scan.py . --since-days 365 --min-priority high
     python3 radar_scan.py . --no-git           # text scan only (no history)
 
-Exit codes: 0 = success, 2 = invalid arguments / path.
+Exit codes: 0 = success, 1 = --fail-on threshold reached, 2 = invalid arguments / path.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import html
 import fnmatch
 import io
 import json
@@ -40,7 +42,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 CONFIG_FILE_NAME = ".tech-debt-radar.json"
 
 # ---------------------------------------------------------------------------
@@ -495,6 +497,8 @@ def detect_markers(line, tag_re, markers, is_doc):
             continue
         if tag == "XXX" and re.search(r"XXX[-.]X|X-XXX|XXXX|\dXXX|XXX\d", line):
             continue  # placeholder patterns such as "XXX-XXX" or "0XXX"
+        if tag == "XXX" and (line[m.start() - 1:m.start()] == "-" or re.match(r"-[A-Za-z0-9]", after)):
+            continue  # placeholder inside a name such as "--color-XXX-soft" or "XXX-config"
         found.append((tag, m))
     return found
 
@@ -567,6 +571,8 @@ class GitInfo(object):
         self.file_last_change = {}
         self.churn_percentile = {}
         self.modified_files = set()
+        self.active_authors = set()
+        self.file_authors = defaultdict(Counter)
         self.notes = []
 
 
@@ -608,7 +614,7 @@ def git_probe(scan_root):
 def git_churn(gi, since_days, now_ts):
     since_ts = int(now_ts - since_days * 86400)
     code, out = run_git(
-        ["log", "--no-merges", "--since=@%d" % since_ts, "--format=%x1e%H%x1f%at%x1f%s", "--name-only", "HEAD"],
+        ["log", "--no-merges", "--since=@%d" % since_ts, "--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f%s", "--name-only", "HEAD"],
         gi.toplevel, timeout=600,
     )
     if code != 0:
@@ -634,7 +640,7 @@ def git_churn(gi, since_days, now_ts):
             continue
         lines = record.split("\n")
         header = lines[0].split("\x1f")
-        if len(header) < 3:
+        if len(header) < 5:
             continue
         if header[0] in boundary:
             continue
@@ -642,14 +648,19 @@ def git_churn(gi, since_days, now_ts):
             ts = int(header[1])
         except ValueError:
             continue
-        is_fix = bool(FIX_COMMIT_RE.search(header[2]))
+        is_fix = bool(FIX_COMMIT_RE.search(header[4]))
         gi.window_commits += 1
+        for who in (header[2], header[3]):
+            if who.strip():
+                gi.active_authors.add(who.strip().lower())
         dirs_touched = set()
         for path in lines[1:]:
             path = path.strip().replace("\\", "/")
             if not path:
                 continue
             gi.file_commits[path] += 1
+            if header[2].strip():
+                gi.file_authors[path][header[2].strip()] += 1
             if path not in gi.file_last_change or ts > gi.file_last_change[path]:
                 gi.file_last_change[path] = ts
             if is_fix:
@@ -1123,6 +1134,8 @@ def scan(args):
                             g["date"] = iso_from_ts(ts)
                             g["age_days"] = max(0, int((now_ts - ts) // 86400))
                             g["author"] = info.get("author")
+                            # used only to tell whether the author is still active; never written to reports
+                            it["_author_email"] = (info.get("author-mail") or "").strip("<>").lower() or None
                             g["commit"] = sha[:10]
                             g["commit_summary"] = (info.get("summary") or "")[:120]
                             if "boundary" in info and gi.shallow:
@@ -1174,7 +1187,29 @@ def scan(args):
         it["domains"] = sorted(it["domains"].keys())
         it.pop("_window", None)
 
+    # ---- ownership, fingerprints and PR diff ----
+    codeowners_rules, codeowners_path = load_codeowners(base_root)
+    for it in items:
+        it["fingerprint"] = fingerprint(it)
+        it["ownership"] = assign_owner(it, codeowners_rules, gi, git_used)
+        it.pop("_author_email", None)
+    diff_info = None
+    if args.diff_base:
+        if not git_used:
+            eprint("error: --diff-base needs a git repository with commits")
+            sys.exit(2)
+        diff_info = apply_diff(gi, args.diff_base, items, tag_re, pathspec)
+        if diff_info is None:
+            eprint("error: cannot diff against %r (is the ref fetched? use actions/checkout with fetch-depth: 0)"
+                   % args.diff_base)
+            sys.exit(2)
+
     all_items = items
+    if args.only_new:
+        if diff_info is None:
+            eprint("error: --only-new needs --diff-base")
+            sys.exit(2)
+        items = [it for it in items if it.get("new_in_diff")]
     if args.min_priority:
         limit = PRIORITY_ORDER.index(args.min_priority)
         items = [it for it in items if PRIORITY_ORDER.index(it["priority"]) <= limit]
@@ -1192,6 +1227,8 @@ def scan(args):
             for f, c in Counter(it["file"] for it in all_items).most_common(10)
         ],
         "oldest": None,
+        "by_owner": dict(Counter(it["ownership"]["suggested"] or "(unassigned)" for it in all_items).most_common(10)),
+        "diff": diff_info,
     }
     aged = [it for it in all_items if it["git"].get("age_days") is not None and it["git"].get("committed")]
     if aged:
@@ -1206,6 +1243,7 @@ def scan(args):
         "scan_root": scan_root,
         "repo_root": base_root,
         "config_file": config_path,
+        "codeowners_file": codeowners_path,
         "files_considered": len(files),
         "files_scanned": scanned_files,
         "tags": tags,
@@ -1226,6 +1264,12 @@ def scan(args):
     }
 
     total_listed = len(items)
+    fail_on = None
+    if args.fail_on:
+        limit = PRIORITY_ORDER.index(args.fail_on)
+        hits = [it["id"] for it in items if PRIORITY_ORDER.index(it["priority"]) <= limit]
+        fail_on = {"threshold": args.fail_on, "count": len(hits), "ids": hits[:50]}
+    meta["link_base"] = args.link_base
     if args.top and args.top > 0:
         items = items[: args.top]
 
@@ -1234,8 +1278,280 @@ def scan(args):
             it.pop("context_before", None)
             it.pop("context_after", None)
 
-    return {"meta": meta, "summary": summary, "items_listed": len(items),
-            "items_matching_filter": total_listed, "items": items}
+    report = {"meta": meta, "summary": summary, "items_listed": len(items),
+              "items_matching_filter": total_listed, "items": items}
+    if fail_on is not None:
+        report["fail_on"] = fail_on
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Ownership (CODEOWNERS + git blame)
+# ---------------------------------------------------------------------------
+
+CODEOWNERS_LOCATIONS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+
+
+def codeowners_regex(pattern):
+    """Translate a CODEOWNERS (gitignore-style) pattern into a regex."""
+    dir_only = pattern.endswith("/")
+    core = pattern.strip("/")
+    anchored = pattern.startswith("/") or "/" in core
+    out = []
+    i = 0
+    while i < len(core):
+        if core.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif core.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif core[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif core[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(core[i]))
+            i += 1
+    body = "".join(out)
+    prefix = "^" if anchored else "^(?:.*/)?"
+    last = core.rsplit("/", 1)[-1]
+    if dir_only or last == "**":
+        suffix = "/.*$" if dir_only else "$"
+    elif "*" in last or "?" in last:
+        suffix = "$"  # GitHub: "docs/*" owns docs/a.md but not docs/sub/a.md
+    else:
+        suffix = "(?:/.*)?$"
+    if core in ("*", "**", ""):
+        return re.compile("^.*$")
+    return re.compile(prefix + body + suffix)
+
+
+def load_codeowners(root):
+    for rel in CODEOWNERS_LOCATIONS:
+        path = os.path.join(root, *rel.split("/"))
+        if not os.path.isfile(path):
+            continue
+        rules = []
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                for raw in fh:
+                    line = raw.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split()
+                    owners = []
+                    for p in parts[1:]:
+                        if p.startswith("#"):
+                            break
+                        owners.append(p)
+                    try:
+                        rules.append((codeowners_regex(parts[0]), parts[0], owners))
+                    except re.error:
+                        continue
+        except OSError:
+            continue
+        return rules, rel
+    return [], None
+
+
+def codeowners_for(rules, rel_path):
+    owners = None
+    for rx, _pattern, rule_owners in rules:
+        if rx.match(rel_path):
+            owners = rule_owners  # last matching rule wins
+    return owners or []
+
+
+def assign_owner(it, rules, gi, git_used):
+    co = codeowners_for(rules, it["file"])
+    g = it.get("git") or {}
+    blame = g.get("author")
+    email = it.get("_author_email")
+    active = None
+    if git_used and blame:
+        active = blame.lower() in gi.active_authors or bool(email and email.lower() in gi.active_authors)
+    if it.get("owner"):
+        suggested, source = it["owner"], "note"
+    elif co:
+        suggested, source = co[0], "codeowners"
+    elif blame and active is False and gi.file_authors.get(it["file"]):
+        # the author of the line is no longer committing: hand it to whoever works on the file now
+        suggested, source = gi.file_authors[it["file"]].most_common(1)[0][0], "recent_committer"
+    elif blame and blame != "Not Committed Yet":
+        suggested, source = blame, "blame"
+    else:
+        suggested, source = None, None
+    return {
+        "suggested": suggested,
+        "source": source,
+        "note_owner": it.get("owner"),
+        "codeowners": co,
+        "blame_author": blame,
+        "blame_author_active": active,
+        "recent_committers": [a for a, _ in gi.file_authors[it["file"]].most_common(3)] if git_used else [],
+    }
+
+
+def fingerprint(it):
+    text = re.sub(r"\s+", " ", (it.get("text") or "").lower()).strip()
+    key = "%s|%s|%s" % (it["file"], it["tag"], text or "line:%d" % it["line"])
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------------
+# Pull-request diff
+# ---------------------------------------------------------------------------
+
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _diff_path(raw):
+    raw = raw.rstrip("\t").strip()
+    if raw == "/dev/null":
+        return None
+    if raw.startswith('"') and raw.endswith('"'):
+        raw = raw[1:-1]
+    if raw[:2] in ("a/", "b/"):
+        raw = raw[2:]
+    return raw
+
+
+def parse_unified_diff(out):
+    """Return ({new_path: set(added line numbers)}, [(old_path, removed text)])."""
+    added = defaultdict(set)
+    removed = []
+    old = new = None
+    in_header = False
+    new_ln = 0
+    for line in out.split("\n"):
+        if line.startswith("diff --git "):
+            old = new = None
+            in_header = True
+            continue
+        if in_header:
+            if line.startswith("--- "):
+                old = _diff_path(line[4:])
+            elif line.startswith("+++ "):
+                new = _diff_path(line[4:])
+            elif line.startswith("@@"):
+                in_header = False
+            else:
+                continue
+        if line.startswith("@@"):
+            m = HUNK_RE.match(line)
+            new_ln = int(m.group(3)) if m else 0
+            continue
+        if line.startswith("+") and new:
+            added[new].add(new_ln)
+            new_ln += 1
+        elif line.startswith("-") and old:
+            removed.append((old, line[1:]))
+    return added, removed
+
+
+def apply_diff(gi, base, items, tag_re, pathspec):
+    code, out = run_git(["rev-parse", "--verify", "-q", base + "^{commit}"], gi.toplevel, timeout=30)
+    if code != 0 or not out.strip():
+        return None
+    base_sha = out.strip()
+    code, out = run_git(["merge-base", base_sha, "HEAD"], gi.toplevel, timeout=120)
+    merge_base = out.strip() if code == 0 and out.strip() else base_sha
+    code, out = run_git(["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "-M",
+                         merge_base, "--", pathspec], gi.toplevel, timeout=600)
+    if code != 0:
+        return None
+    added, removed_lines = parse_unified_diff(out)
+
+    def key(tag, text):
+        return tag, re.sub(r"\W+", " ", (text or "").lower()).strip()
+
+    removed_all = []
+    for old_path, text in removed_lines:
+        ext_key = file_ext_key(old_path)
+        hits = detect_markers(text, tag_re, EXT_MARKERS.get(ext_key, DEFAULT_MARKERS), ext_key in DOC_EXTS)
+        if not hits:
+            continue
+        tag = max((h[0] for h in hits), key=lambda t: TAG_WEIGHTS.get(t, DEFAULT_TAG_WEIGHT))
+        note, _owner = extract_note(text, hits[0][1])
+        removed_all.append({"file": old_path, "tag": tag, "text": note})
+    pool = Counter(key(r["tag"], r["text"]) for r in removed_all)
+    new_items = []
+    moved = 0
+    for it in items:
+        it["new_in_diff"] = False
+        if it["line"] in added.get(it["file"], ()) or "untracked_file" in it["signals"]:
+            k = key(it["tag"], it["text"])
+            if pool[k] > 0:
+                pool[k] -= 1  # same note deleted elsewhere: the marker moved or the line was edited
+                moved += 1
+                it["signals"].append("moved_in_diff")
+                continue
+            it["new_in_diff"] = True
+            it["signals"].append("new_in_diff")
+            new_items.append(it)
+    removed = []
+    for r in removed_all:
+        k = key(r["tag"], r["text"])
+        if pool[k] > 0:
+            pool[k] -= 1
+            removed.append(r)
+    return {
+        "base": base,
+        "base_commit": base_sha[:12],
+        "merge_base": merge_base[:12],
+        "files_changed": len(added),
+        "added": len(new_items),
+        "removed": len(removed),
+        "net": len(new_items) - len(removed),
+        "moved": moved,
+        "added_by_priority": {p: sum(1 for it in new_items if it["priority"] == p) for p in PRIORITY_ORDER},
+        "removed_items": removed[:50],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Trend history
+# ---------------------------------------------------------------------------
+
+
+def write_history(path, report):
+    data = {"tool": "tech-debt-radar", "snapshots": []}
+    if os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                loaded = json.load(fh)
+            if isinstance(loaded, dict) and isinstance(loaded.get("snapshots"), list):
+                data = loaded
+        except (OSError, ValueError):
+            eprint("warning: %s is not a valid history file; starting a new one" % path)
+    meta, summary = report["meta"], report["summary"]
+    snap = {
+        "date": meta["today"],
+        "generated_at": meta["generated_at"],
+        "head": meta["git"]["head"],
+        "branch": meta["git"]["branch"],
+        "version": meta["version"],
+        "total": summary["total_markers"],
+        "by_priority": summary["by_priority"],
+        "by_bucket": summary["by_bucket"],
+        "by_tag": summary["by_tag"],
+    }
+    snaps = data["snapshots"]
+    if snaps and ((snap["head"] and snaps[-1].get("head") == snap["head"]) or snaps[-1].get("date") == snap["date"]):
+        snaps[-1] = snap  # same commit or same day: replace, keep one point per day
+    else:
+        snaps.append(snap)
+    data["snapshots"] = snaps[-1000:]
+    out_dir = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(out_dir):
+        os.makedirs(out_dir, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    return len(data["snapshots"])
 
 
 # ---------------------------------------------------------------------------
@@ -1314,6 +1630,341 @@ def render_csv(report):
     return buf.getvalue()
 
 
+HOMEPAGE = "https://github.com/ozkurtomer/tech-debt-radar"
+PR_COMMENT_MARKER = "<!-- tech-debt-radar:pr-comment -->"
+PRIORITY_ICONS = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "⚪"}
+
+
+def location_link(report, it):
+    base = report["meta"].get("link_base")
+    if not base:
+        return None
+    return "%s/%s#L%d" % (base.rstrip("/"), it["file"], it["line"])
+
+
+def age_label(g):
+    days = g.get("age_days")
+    if days is None:
+        return "?"
+    prefix = ">=" if g.get("age_is_lower_bound") else ""
+    if days < 60:
+        return "%s%dd" % (prefix, days)
+    if days < 730:
+        return "%s%d mo" % (prefix, days // 30)
+    return "%s%.1f yr" % (prefix, days / 365.0)
+
+
+def render_sarif(report):
+    items = report["items"]
+    tags = []
+    for it in items:
+        if it["tag"] not in tags:
+            tags.append(it["tag"])
+    rules, index = [], {}
+    for tag in tags:
+        index[tag] = len(rules)
+        severe = tag in SEVERE_TAGS
+        rules.append({
+            "id": "tech-debt/%s" % tag.lower(),
+            "name": "%sMarker" % tag.capitalize(),
+            "shortDescription": {"text": "%s marker (forgotten work)" % tag},
+            "fullDescription": {"text": "A %s comment left in the code. tech-debt-radar scores it 0-100 from the "
+                                        "tag, its age, file churn, nearby bug fixes and the code it touches." % tag},
+            "helpUri": HOMEPAGE + "/blob/main/references/scoring-rubric.md",
+            "help": {
+                "text": "Fix it, schedule it as a ticket, or delete the note if it is obsolete. "
+                        "See the scoring rubric for how the score is built.",
+                "markdown": "Fix it, schedule it as a ticket, or delete the note if it is obsolete. "
+                            "See the [scoring rubric](%s/blob/main/references/scoring-rubric.md)." % HOMEPAGE,
+            },
+            "defaultConfiguration": {"level": "warning" if severe else "note"},
+            "properties": {"tags": ["maintainability", "technical-debt"], "precision": "high"},
+        })
+    level = {"critical": "error", "high": "warning", "medium": "note", "low": "note"}
+    results = []
+    for it in items:
+        g = it["git"]
+        why = "; ".join(it.get("reasons", [])[:4])
+        msg = "%s: %s (score %d, %s, %s)." % (it["tag"], it["text"] or "(empty note)", it["score"], it["priority"],
+                                             BUCKET_LABELS.get(it["bucket"], it["bucket"]).lower())
+        if why:
+            msg += " Why: %s." % why
+        owner = (it.get("ownership") or {}).get("suggested")
+        results.append({
+            "ruleId": "tech-debt/%s" % it["tag"].lower(),
+            "ruleIndex": index[it["tag"]],
+            "level": level[it["priority"]],
+            "rank": float(it["score"]),
+            "message": {"text": msg},
+            "locations": [{"physicalLocation": {
+                "artifactLocation": {"uri": it["file"]},
+                "region": {"startLine": it["line"]},
+            }}],
+            "partialFingerprints": {"techDebtRadar/v1": it.get("fingerprint") or fingerprint(it)},
+            "properties": {
+                "id": it["id"], "score": it["score"], "priority": it["priority"], "bucket": it["bucket"],
+                "domains": it["domains"], "signals": it["signals"], "age_days": g.get("age_days"),
+                "suggested_owner": owner, "tags": ["technical-debt", it["priority"]],
+            },
+        })
+    sarif = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "tech-debt-radar", "version": VERSION, "semanticVersion": VERSION,
+                "informationUri": HOMEPAGE, "rules": rules,
+            }},
+            "automationDetails": {"id": "tech-debt-radar/"},
+            "columnKind": "unicodeCodePoints",
+            "results": results,
+        }],
+    }
+    return json.dumps(sarif, ensure_ascii=False, indent=2) + "\n"
+
+
+def render_pr(report, max_rows=25):
+    meta, summary = report["meta"], report["summary"]
+    diff = summary.get("diff")
+    out = [PR_COMMENT_MARKER, "### 📡 Tech debt radar", ""]
+    bp = summary["by_priority"]
+    totals = "Repository total: **%d** markers (🔴 %d critical · 🟠 %d high · 🟡 %d medium · ⚪ %d low)" % (
+        summary["total_markers"], bp["critical"], bp["high"], bp["medium"], bp["low"])
+    if diff is None:
+        out.append(totals)
+        out.append("")
+        rows = report["items"][:max_rows]
+        title = "Top items"
+    else:
+        rows = [it for it in report["items"] if it.get("new_in_diff")][:max_rows]
+        if diff["added"] == 0 and diff["removed"] == 0:
+            out.append("✅ **This PR adds no new tech-debt markers.**")
+        else:
+            parts = []
+            if diff["added"]:
+                ap = diff["added_by_priority"]
+                detail = ", ".join("%s %d %s" % (PRIORITY_ICONS[p], ap[p], p) for p in PRIORITY_ORDER if ap[p])
+                parts.append("adds **%d** marker%s (%s)" % (diff["added"], "" if diff["added"] == 1 else "s", detail))
+            if diff["removed"]:
+                parts.append("resolves **%d**" % diff["removed"])
+            net = diff["net"]
+            out.append("This PR %s. Net change: **%s%d**%s" % (
+                " and ".join(parts), "+" if net > 0 else "", net, " 🎉" if net < 0 else ""))
+        out.append("")
+        title = "New in this PR"
+    if rows:
+        out.append("**%s**" % title)
+        out.append("")
+        out.append("| | Score | Tag | Location | Note | Owner |")
+        out.append("|---|---|---|---|---|---|")
+        for it in rows:
+            link = location_link(report, it)
+            loc = "`%s:%d`" % (it["file"], it["line"])
+            if link:
+                loc = "[%s](%s)" % (loc, link)
+            owner = (it.get("ownership") or {}).get("suggested") or ""
+            out.append("| %s %s | %d | %s | %s | %s | %s |" % (
+                PRIORITY_ICONS[it["priority"]], it["priority"], it["score"], it["tag"], loc,
+                md_escape(it["text"][:100]) or "_(empty)_", md_escape(owner)))
+        out.append("")
+    if diff and diff["removed_items"]:
+        out.append("<details><summary>Resolved markers (%d)</summary>" % diff["removed"])
+        out.append("")
+        for r in diff["removed_items"][:max_rows]:
+            out.append("- ~~%s~~ `%s`: %s" % (r["tag"], r["file"], md_escape(r["text"][:100]) or "_(empty)_"))
+        out.append("")
+        out.append("</details>")
+        out.append("")
+    if diff is not None:
+        out.append(totals)
+        out.append("")
+    out.append("<sub>[tech-debt-radar](%s) v%s · scores 0-100 from tag, age, churn, bug fixes and impact · "
+               "[how scoring works](%s/blob/main/references/scoring-rubric.md)</sub>" % (HOMEPAGE, VERSION, HOMEPAGE))
+    return "\n".join(out) + "\n"
+
+
+HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tech debt radar: __TITLE__</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--surface:#ffffff;--text:#191919;--muted:#666666;--grid:#e7e7e7;--axis:#c2c2c2;
+--border:rgba(11,11,11,.10);--crit:#dc3c3d;--high:#f18a59;--med:#fbb315;--low:#9c9c9c;--accent:#257de0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111111;--surface:#191919;--text:#efefef;--muted:#9c9c9c;
+--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--low:#7a7a7a;--accent:#338ced}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:20px 0}
+.tile .v{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}.tile .k{color:var(--muted);font-size:13px}
+.grid2{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:16px;margin-bottom:16px}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.pill{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.p-critical{background:var(--crit)}.p-high{background:var(--high)}.p-medium{background:var(--med)}.p-low{background:var(--low)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}
+svg text{fill:var(--muted);font-size:11px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+input,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:6px 10px}
+input[type=search]{flex:1;min-width:200px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--muted);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}th:hover{color:var(--text)}
+td.num{font-variant-numeric:tabular-nums;text-align:right}code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+tr.hl{outline:2px solid var(--accent);outline-offset:-2px}
+.why{color:var(--muted);font-size:12px}
+#tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;
+padding:8px 10px;font-size:12px;max-width:320px;box-shadow:0 4px 16px rgba(0,0,0,.18);display:none;z-index:5}
+.owners td{padding:5px 8px}.bar{height:8px;border-radius:4px;background:var(--accent);display:inline-block;vertical-align:middle}
+footer{margin-top:24px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>📡 Tech debt radar</h1>
+<div class="muted">__SUBTITLE__</div>
+<div class="tiles">__TILES__</div>
+<div class="grid2">
+<div class="card"><h2>Radar</h2><div class="muted" style="font-size:12px;margin-bottom:6px">Each dot is a marker. Closer to the centre means a higher score. Quadrants are action buckets.</div>
+__RADAR__
+<div class="legend">__LEGEND__</div></div>
+<div class="card"><h2>Where the debt lives</h2><table class="owners">__OWNERS__</table>
+<h2 style="margin-top:18px">Hottest files</h2><table class="owners">__FILES__</table></div>
+</div>
+<div class="card">
+<div class="filters">
+<input type="search" id="q" placeholder="Filter by file, note, owner, tag...">
+<select id="fp"><option value="">All priorities</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select>
+<select id="fb"><option value="">All buckets</option>__BUCKET_OPTS__</select>
+__NEW_FILTER__
+</div>
+<table id="t"><thead><tr><th data-k="id">ID</th><th data-k="score">Priority</th><th data-k="score">Score</th><th data-k="tag">Tag</th>
+<th data-k="loc">Location</th><th data-k="age">Age</th><th data-k="owner">Owner</th><th data-k="note">Note and why</th></tr></thead>
+<tbody>__ROWS__</tbody></table>
+<div class="muted" id="count" style="margin-top:8px"></div>
+</div>
+<footer>Generated by <a href="__HOME__">tech-debt-radar</a> v__VERSION__ on __DATE__. Scores are 0-100; see the scoring rubric for how they are built.</footer>
+</main>
+<div id="tip"></div>
+<script>
+(function(){
+var rows=[].slice.call(document.querySelectorAll('#t tbody tr'));var q=document.getElementById('q'),fp=document.getElementById('fp'),fb=document.getElementById('fb'),fn=document.getElementById('fn');
+function apply(){var s=q.value.toLowerCase(),p=fp.value,b=fb.value,n=fn&&fn.checked,c=0;rows.forEach(function(r){var ok=(!s||r.textContent.toLowerCase().indexOf(s)>=0)&&(!p||r.dataset.prio===p)&&(!b||r.dataset.bucket===b)&&(!n||r.dataset.new==='1');r.style.display=ok?'':'none';if(ok)c++});document.getElementById('count').textContent=c+' of '+rows.length+' markers shown'}
+[q,fp,fb,fn].forEach(function(e){if(e)e.addEventListener('input',apply)});apply();
+var dir={};document.querySelectorAll('#t th').forEach(function(th){th.addEventListener('click',function(){var k=th.dataset.k;dir[k]=!dir[k];var tb=document.querySelector('#t tbody');
+rows.sort(function(a,b){var x=a.dataset[k],y=b.dataset[k];var nx=parseFloat(x),ny=parseFloat(y);var r=(!isNaN(nx)&&!isNaN(ny))?nx-ny:String(x).localeCompare(String(y));return dir[k]?r:-r});rows.forEach(function(r){tb.appendChild(r)})})});
+var tip=document.getElementById('tip');document.querySelectorAll('circle[data-id]').forEach(function(c){
+c.addEventListener('mousemove',function(e){tip.innerHTML=c.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,window.innerWidth-330)+'px';tip.style.top=(e.clientY+14)+'px'});
+c.addEventListener('mouseleave',function(){tip.style.display='none'});
+c.addEventListener('click',function(){var r=document.getElementById('row-'+c.dataset.id);if(r){rows.forEach(function(x){x.classList.remove('hl')});r.style.display='';r.classList.add('hl');r.scrollIntoView({behavior:'smooth',block:'center'})}})});
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def _radar_svg(items):
+    esc = html.escape
+    size, cx, cy, rmax = 440, 220, 220, 196
+    buckets = ["fix_now", "schedule", "remove_candidate", "monitor"]
+    out = ['<svg viewBox="0 0 %d %d" width="100%%" role="img" aria-label="Radar of debt markers by bucket and score">' % (size, size)]
+    for score, label in ((0, ""), (30, "medium"), (50, "high"), (70, "critical")):
+        r = rmax * (1 - score / 100.0)
+        out.append('<circle cx="%d" cy="%d" r="%.1f" fill="none" stroke="var(--grid)" stroke-width="1"/>' % (cx, cy, r))
+        if label:
+            out.append('<text x="%d" y="%.1f" text-anchor="middle">%s %d+</text>' % (cx + 0, cy - r + 12, label, score))
+    out.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="var(--axis)"/>' % (cx - rmax, cy, cx + rmax, cy))
+    out.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="var(--axis)"/>' % (cx, cy - rmax, cx, cy + rmax))
+    labels = [("Fix now", 8, 16, "start"), ("Schedule", size - 8, 16, "end"),
+              ("Remove", size - 8, size - 8, "end"), ("Monitor", 8, size - 8, "start")]
+    for text, x, y, anchor in labels:
+        out.append('<text x="%d" y="%d" text-anchor="%s" style="font-weight:600;fill:var(--text)">%s</text>' % (x, y, anchor, text))
+    import math
+    # quadrant angle ranges (radians, SVG y grows downwards): top-left, top-right, bottom-right, bottom-left
+    ranges = {"fix_now": (math.pi, 1.5 * math.pi), "schedule": (1.5 * math.pi, 2 * math.pi),
+              "remove_candidate": (0, 0.5 * math.pi), "monitor": (0.5 * math.pi, math.pi)}
+    for it in sorted(items, key=lambda x: x["score"]):
+        lo, hi = ranges.get(it["bucket"], ranges["monitor"])
+        h = int((it.get("fingerprint") or fingerprint(it))[:8], 16) / float(0xFFFFFFFF)
+        ang = lo + (hi - lo) * (0.08 + 0.84 * h)
+        r = 10 + (rmax - 16) * (1 - it["score"] / 100.0)
+        x, y = cx + r * math.cos(ang), cy + r * math.sin(ang)
+        tip = "<b>%s · %s %d</b><br>%s <code>%s:%d</code><br>%s" % (
+            esc(it["id"]), esc(it["priority"]), it["score"], esc(it["tag"]), esc(it["file"]), it["line"],
+            esc((it["text"] or "")[:140]))
+        out.append('<circle data-id="%s" data-tip="%s" cx="%.1f" cy="%.1f" r="5.5" class="p-%s" '
+                   'style="fill:var(--%s);stroke:var(--surface);stroke-width:2;cursor:pointer"/>' % (
+                       esc(it["id"]), esc(tip, quote=True), x, y, it["priority"],
+                       {"critical": "crit", "high": "high", "medium": "med", "low": "low"}[it["priority"]]))
+    out.append("</svg>")
+    return "".join(out)
+
+
+def render_html(report):
+    esc = html.escape
+    meta, summary, items = report["meta"], report["summary"], report["items"]
+    g = meta["git"]
+    name = os.path.basename(meta["repo_root"].rstrip("/\\")) or meta["repo_root"]
+    sub = "%s · %s files scanned · %d markers" % (meta["today"], meta["files_scanned"], summary["total_markers"])
+    if g["used"]:
+        sub += " · %s @ %s" % (g["branch"], g["head"])
+    diff = summary.get("diff")
+    if diff:
+        sub += " · diff vs %s: +%d / -%d" % (diff["base"], diff["added"], diff["removed"])
+    bp = summary["by_priority"]
+    tiles = [("Markers", summary["total_markers"], None), ("Critical", bp["critical"], "critical"),
+             ("High", bp["high"], "high"), ("Medium", bp["medium"], "medium"), ("Low", bp["low"], "low")]
+    tile_html = []
+    for label, value, prio in tiles:
+        dot = '<span class="dot p-%s"></span> ' % prio if prio else ""
+        tile_html.append('<div class="card tile"><div class="k">%s%s</div><div class="v">%d</div></div>' % (dot, label, value))
+    if summary.get("oldest"):
+        o = summary["oldest"]
+        tile_html.append('<div class="card tile"><div class="k">Oldest</div><div class="v">%s</div></div>'
+                         % esc(age_label({"age_days": o["age_days"]})))
+    legend = "".join('<span class="pill"><span class="dot p-%s"></span>%s</span>' % (p, p.capitalize()) for p in PRIORITY_ORDER)
+    dirs = Counter(os.path.dirname(it["file"]) or "." for it in items)
+    owners = dict(dirs.most_common(8))
+    mx = max(owners.values()) if owners else 1
+    owner_rows = "".join('<tr><td>%s</td><td class="num">%d</td><td style="width:45%%"><span class="bar" style="width:%d%%"></span></td></tr>'
+                         % ("<code>%s/</code>" % esc(k), v, max(4, int(100 * v / mx))) for k, v in owners.items()) or '<tr><td class="muted">No markers</td></tr>'
+    files = summary.get("top_files") or []
+    file_rows = "".join('<tr><td><code>%s</code></td><td class="num">%d</td><td class="num muted">max %d</td></tr>'
+                        % (esc(f["file"]), f["markers"], f["max_score"]) for f in files[:8]) or '<tr><td class="muted">None</td></tr>'
+    rows = []
+    for it in items:
+        gg = it["git"]
+        link = location_link(report, it)
+        loc = "<code>%s:%d</code>" % (esc(it["file"]), it["line"])
+        if link:
+            loc = '<a href="%s">%s</a>' % (esc(link, quote=True), loc)
+        owner = (it.get("ownership") or {}).get("suggested") or ""
+        why = "; ".join(it.get("reasons", [])[:3])
+        rows.append(
+            '<tr id="row-%s" data-id="%s" data-prio="%s" data-bucket="%s" data-score="%d" data-tag="%s" data-loc="%s" '
+            'data-age="%s" data-owner="%s" data-note="%s" data-new="%s">'
+            '<td>%s</td><td><span class="pill"><span class="dot p-%s"></span>%s</span></td><td class="num">%d</td><td>%s</td>'
+            '<td>%s</td><td class="num">%s</td><td>%s</td><td>%s<div class="why">%s</div></td></tr>' % (
+                esc(it["id"]), esc(it["id"]), it["priority"], it["bucket"], it["score"], esc(it["tag"]),
+                esc("%s:%06d" % (it["file"], it["line"]), quote=True), gg.get("age_days") if gg.get("age_days") is not None else -1,
+                esc(owner, quote=True), esc(it["text"] or "", quote=True), "1" if it.get("new_in_diff") else "0",
+                esc(it["id"]), it["priority"], it["priority"], it["score"], esc(it["tag"]), loc, esc(age_label(gg)),
+                esc(owner), esc(it["text"] or "(empty note)"), esc(why)))
+    bucket_opts = "".join('<option value="%s">%s</option>' % (k, esc(v)) for k, v in BUCKET_LABELS.items())
+    new_filter = ('<label class="pill"><input type="checkbox" id="fn"> New in this diff only</label>' if diff else "")
+    page = HTML_TEMPLATE
+    for key, value in (("__TITLE__", esc(name)), ("__SUBTITLE__", esc(sub)), ("__TILES__", "".join(tile_html)),
+                       ("__RADAR__", _radar_svg(items)), ("__LEGEND__", legend), ("__OWNERS__", owner_rows),
+                       ("__FILES__", file_rows), ("__BUCKET_OPTS__", bucket_opts), ("__NEW_FILTER__", new_filter),
+                       ("__ROWS__", "".join(rows)), ("__HOME__", HOMEPAGE), ("__VERSION__", VERSION),
+                       ("__DATE__", esc(meta["today"]))):
+        page = page.replace(key, value)
+    return page
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -1325,7 +1976,9 @@ def build_parser():
         description="tech-debt-radar: find and prioritise TODO/FIXME/HACK markers using git history.",
     )
     p.add_argument("path", nargs="?", default=".", help="directory to scan (default: current directory)")
-    p.add_argument("--format", choices=["json", "md", "csv"], default="json", help="output format (default: json)")
+    p.add_argument("--format", choices=["json", "md", "csv", "sarif", "html", "pr"], default="json",
+                   help="output format: json (default), md, csv, sarif (GitHub code scanning), "
+                        "html (self-contained report) or pr (pull-request comment)")
     p.add_argument("--output", "-o", help="write the report to this file instead of stdout")
     p.add_argument("--top", type=int, default=0, help="list only the N highest-scored items (0 = all)")
     p.add_argument("--min-priority", choices=PRIORITY_ORDER, help="list only items at or above this priority")
@@ -1346,17 +1999,41 @@ def build_parser():
     p.add_argument("--max-files", type=int, default=0, help="stop after N files (0 = no limit)")
     p.add_argument("--jobs", type=int, default=min(8, (os.cpu_count() or 2)), help="parallel git processes")
     p.add_argument("--today", help="override today's date (YYYY-MM-DD) for reproducible runs")
+    p.add_argument("--diff-base", metavar="REF",
+                   help="mark markers added since the merge base with REF (e.g. origin/main) and count resolved ones")
+    p.add_argument("--only-new", action="store_true", help="with --diff-base: list only markers added in the diff")
+    p.add_argument("--fail-on", choices=PRIORITY_ORDER,
+                   help="exit with code 1 if any listed marker is at or above this priority")
+    p.add_argument("--history", metavar="FILE",
+                   help="append a trend snapshot to this JSON file (render it with radar_trend.py)")
+    p.add_argument("--link-base", metavar="URL",
+                   help="link locations in md/pr/html output, e.g. https://github.com/OWNER/REPO/blob/SHA")
+    p.add_argument("--from-report", metavar="JSON",
+                   help="render an existing JSON report instead of scanning (with --format, --history, --link-base)")
     p.add_argument("--version", action="version", version="tech-debt-radar " + VERSION)
     return p
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    report = scan(args)
-    if args.format == "md":
-        text = render_md(report)
-    elif args.format == "csv":
-        text = render_csv(report)
+    if args.from_report:
+        try:
+            with open(args.from_report, "r", encoding="utf-8") as fh:
+                report = json.load(fh)
+            report["meta"], report["summary"], report["items"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            eprint("error: cannot read report %s: %s" % (args.from_report, exc))
+            return 2
+        if args.link_base:
+            report["meta"]["link_base"] = args.link_base
+    else:
+        report = scan(args)
+    if args.history:
+        count = write_history(args.history, report)
+        eprint("tech-debt-radar: trend history %s now has %d snapshot(s)" % (args.history, count))
+    renderers = {"md": render_md, "csv": render_csv, "sarif": render_sarif, "html": render_html, "pr": render_pr}
+    if args.format in renderers:
+        text = renderers[args.format](report)
     else:
         text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
@@ -1373,6 +2050,10 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
         sys.stdout.write(text)
+    fail = report.get("fail_on")
+    if fail and fail["count"]:
+        eprint("tech-debt-radar: %d marker(s) at or above '%s' (--fail-on)" % (fail["count"], fail["threshold"]))
+        return 1
     return 0
 
 

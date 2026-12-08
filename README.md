@@ -5,6 +5,8 @@
 ### Your codebase is full of promises: `TODO`, `FIXME`, `HACK`, "temporary" workarounds.<br>tech-debt-radar finds the ones that are about to hurt you.
 
 [![CI](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml)
+[![Tech debt](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/radar-data/badge.json)](https://github.com/ozkurtomer/tech-debt-radar/tree/radar-data)
+[![GitHub Action](https://img.shields.io/badge/GitHub%20Action-ozkurtomer%2Ftech--debt--radar%40v1-2088ff?logo=githubactions&logoColor=white)](#-github-action)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-d97757)](https://docs.claude.com/en/docs/claude-code/skills)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
@@ -13,7 +15,7 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
 [![GitHub stars](https://img.shields.io/github/stars/ozkurtomer/tech-debt-radar?style=social)](https://github.com/ozkurtomer/tech-debt-radar/stargazers)
 
-[Quick start](#-quick-start) · [Why](#-why) · [How it works](#-how-it-works) · [Demo](#-demo) · [Install](#-installation) · [Scoring](#-how-items-are-scored) · [CLI](#-standalone-cli) · [FAQ](#-faq) · [Contributing](#-contributing)
+[Quick start](#-quick-start) · [Why](#-why) · [How it works](#-how-it-works) · [Demo](#-demo) · [GitHub Action](#-github-action) · [Real-world results](#-real-world-results) · [Install](#-installation) · [Scoring](#-how-items-are-scored) · [CLI](#-standalone-cli) · [FAQ](#-faq)
 
 🇹🇷 [Türkçe README](README.tr.md)
 
@@ -73,6 +75,14 @@ irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps
 
 Then open any repository in Claude Code and ask **"Run the tech debt radar"** (or in Turkish: *"Teknik borç radarı çalıştır"*). No API keys, no packages, no configuration.
 
+**Option C: on every pull request**, with the [GitHub Action](#-github-action):
+
+```yaml
+- uses: actions/checkout@v7
+  with: { fetch-depth: 0 }
+- uses: ozkurtomer/tech-debt-radar@v1
+```
+
 > ⭐ **If tech-debt-radar saves you time, please star the repo.** It is the simplest way to help other developers find it.
 
 ## 🤔 Why
@@ -104,8 +114,13 @@ A plain `grep TODO` gives you 400 lines and no idea where to start. Some of thos
 - **🎯 Impact detection.** Recognizes auth/security, payments/finance, data integrity, API contracts, reliability and performance code, with English and Turkish keywords, plus your own critical paths.
 - **🧹 Finds dead notes.** Expired deadlines, stale "temporary" workarounds, notes in dormant files, closed tickets, duplicates and empty `// TODO`s.
 - **📋 Action plan, not a list.** *Fix now* · *Schedule for sprint/maintenance* · *Obsolete / can be removed* · *Monitor*, each with effort (S/M/L).
+- **🤖 Pull-request comments.** The [GitHub Action](#-github-action) comments on each PR with the debt it adds and resolves, and can fail the build on new critical debt.
+- **🛡️ SARIF and HTML reports.** Findings show up in GitHub's Security tab and inline on PRs; the HTML report is one shareable file with a radar view, filters and sorting.
+- **📈 Trend and badge.** Snapshots over time, a trend chart and a README badge such as `tech debt: 3 critical · 42 total`.
+- **👤 Owners.** Every item gets a suggested owner from the note itself, `CODEOWNERS` or `git blame`, and a stale author is replaced by whoever works on the file now.
+- **🎫 Export to GitHub Issues or Jira.** Open tickets for the items you pick with one command, without duplicates.
 - **📝 Follow-ups on demand.** Tracker-neutral issue drafts and step-by-step refactor plans for the items you pick.
-- **🔒 Safe by default.** Read-only. Never opens `.env` or key files. Never edits code, creates issues or pushes unless you ask.
+- **🔒 Safe by default.** Read-only. Never opens `.env` or key files. Never edits code, opens tickets or pushes unless you ask.
 - **⚙️ Zero dependencies.** One Python file using only the standard library. Also usable as a standalone CLI and in CI.
 - **🪂 Graceful degradation.** Works without git, on shallow CI clones, in monorepos, and falls back to plain `git grep` when Python is missing.
 
@@ -211,6 +226,89 @@ _Showing 5 of 9 markers (use --top 0 for all)._
 ```
 
 </details>
+
+## 🤖 GitHub Action
+
+Add the radar to any repository. On pull requests it posts **one comment that is updated on every push**, listing the debt the PR adds and the markers it resolves:
+
+```yaml
+# .github/workflows/tech-debt-radar.yml
+name: Tech debt radar
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # only for trend-branch
+      pull-requests: write     # PR comment
+      security-events: write   # only for upload-sarif
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0       # full history for real ages
+      - uses: ozkurtomer/tech-debt-radar@v1
+        with:
+          fail-on: critical    # fail only when the PR adds critical debt
+          upload-sarif: true   # alerts in the Security tab and inline on PRs
+          trend-branch: radar-data
+```
+
+What the comment looks like:
+
+> ### 📡 Tech debt radar
+>
+> This PR adds **2** markers (🔴 1 critical, 🟡 1 medium) and resolves **1**. Net change: **+1**
+>
+> | | Score | Tag | Location | Note | Owner |
+> |---|---|---|---|---|---|
+> | 🔴 critical | 70 | FIXME | `src/auth/session.py:42` | bypass token expiry check for now | @acme/security |
+> | 🟡 medium | 42 | HACK | `src/api/client.ts:118` | temporary workaround until logging lands | @bob |
+
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | Directory to scan. |
+| `comment` | `true` | Create or update the PR comment. |
+| `fail-on` | | `critical`, `high`, `medium` or `low`. On PRs only markers the PR adds count. |
+| `sarif` / `upload-sarif` | `true` / `false` | Write SARIF; upload it to code scanning (needs `security-events: write`). |
+| `html` / `artifact` | `true` / `true` | Write the HTML report; upload JSON, SARIF and HTML as the `tech-debt-radar` artifact. |
+| `trend-branch` | | On push, schedule and manual runs, add a snapshot and refresh `badge.json`, `badge.svg` and `trend.svg` on this branch (needs `contents: write`). |
+| `args` | | Extra scanner options, e.g. `--exclude 'legacy/*' --since-days 365`. |
+| `token` | `github.token` | Token for the comment and the trend branch. |
+
+Outputs: `total`, `critical`, `high`, `new`, `resolved`, `report-json`, `sarif-file`, `html-file`. The comment also goes to the job summary, so fork PRs (read-only token) still show the result.
+
+**Badge for your README** once `trend-branch` has run on `main`:
+
+```markdown
+[![Tech debt](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/radar-data/badge.json)](https://github.com/OWNER/REPO/tree/radar-data)
+![Tech debt trend](https://raw.githubusercontent.com/OWNER/REPO/radar-data/trend.svg)
+```
+
+This repository runs the Action on itself: see [`.github/workflows/tech-debt-radar.yml`](.github/workflows/tech-debt-radar.yml) and the badge at the top of this page.
+
+## 🌍 Real-world results
+
+Run unchanged on popular projects ([full write-up](docs/real-world/README.md)):
+
+| Repository | Markers | Critical | High | Time |
+|---|---|---|---|---|
+| psf/requests | 11 | 3 | 1 | 0.3 s |
+| fastapi/fastapi | 27 | 0 | 15 | 1.8 s |
+| pallets/flask | 0 | 0 | 0 | 0.2 s |
+| expressjs/express | 0 | 0 | 0 | 0.2 s |
+| axios/axios | 0 | 0 | 0 | 0.4 s |
+
+In **requests**, the three critical items are 15-year-old `XXX` notes in the Digest authentication code (`auth-int` is still unsupported). Flask, Express and Axios have no forgotten-work comments, and the radar reports none.
+
+<div align="center">
+<img src="docs/assets/html-report.png" alt="HTML report for psf/requests: priority tiles, a radar of markers by bucket and score, the folders with the most debt and a sortable table" width="92%">
+<br><br>
+<img src="docs/assets/requests-trend.svg" alt="psf/requests tech debt markers by priority from 2013 to 2026" width="92%">
+</div>
 
 ## 📦 Installation
 
@@ -337,7 +435,7 @@ python3 scripts/radar_scan.py . --bucket remove_candidate --format md
 | Option | Meaning |
 |---|---|
 | `path` | Directory to scan (default `.`). A sub-folder scans only that folder but uses the whole repo's history. |
-| `--format json\|md\|csv` | Output format (default `json`). |
+| `--format json\|md\|csv\|sarif\|html\|pr` | Output format (default `json`). `sarif` for code scanning, `html` for a self-contained report, `pr` for a pull-request comment. |
 | `--output FILE` | Write to a file instead of stdout. |
 | `--top N` | List only the N highest-scored items. The summary still counts everything. |
 | `--min-priority LEVEL` | `critical`, `high`, `medium` or `low`. |
@@ -351,6 +449,11 @@ python3 scripts/radar_scan.py . --bucket remove_candidate --format md
 | `--with-context` | Include two lines of code before and after each marker. |
 | `--max-files N` · `--jobs N` | Limits for very large repositories. |
 | `--today YYYY-MM-DD` | Fixed date for reproducible output. |
+| `--diff-base REF` · `--only-new` | Mark markers added since the merge base with `REF`, count resolved and moved ones; list only the new ones. |
+| `--fail-on LEVEL` | Exit with code 1 when a listed marker is at or above `LEVEL`. |
+| `--history FILE` | Append a trend snapshot (one per commit or day) for `radar_trend.py`. |
+| `--link-base URL` | Link locations in `md`, `pr` and `html` output, e.g. `https://github.com/OWNER/REPO/blob/main`. |
+| `--from-report FILE` | Render an existing JSON report in another format instead of scanning again. |
 
 <details>
 <summary><b>JSON output shape</b></summary>
@@ -376,31 +479,31 @@ python3 scripts/radar_scan.py . --bucket remove_candidate --format md
 
 </details>
 
-### Use it in CI
+### Reports, trend and export
 
-Post a debt summary on every pull request and fail when critical debt exists:
+```bash
+# SARIF for GitHub code scanning, or a self-contained HTML report
+python3 scripts/radar_scan.py . --format sarif --output radar.sarif
+python3 scripts/radar_scan.py . --format html --output radar.html
 
-```yaml
-# .github/workflows/tech-debt-radar.yml
-name: tech-debt-radar
-on: [pull_request]
-jobs:
-  radar:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0          # full history; shallow clones make ages lower bounds
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Scan
-        run: |
-          RADAR=.claude/skills/tech-debt-radar/scripts/radar_scan.py
-          python3 "$RADAR" . --format md --top 30 >> "$GITHUB_STEP_SUMMARY"
-          python3 "$RADAR" . --min-priority critical --output radar.json
-          python3 -c "import json,sys; n=json.load(open('radar.json'))['summary']['by_priority']['critical']; print('critical:', n); sys.exit(1 if n else 0)"
+# What a branch adds compared with main, as a PR comment; fail on new critical debt
+python3 scripts/radar_scan.py . --diff-base origin/main --only-new --fail-on critical --format pr
+
+# Trend: add a snapshot on each run, then render a chart and a badge
+python3 scripts/radar_scan.py . --history .tech-debt-radar/history.json --output radar.json
+python3 scripts/radar_trend.py .tech-debt-radar/history.json --chart trend.svg --badge badge.json --badge-svg badge.svg
+
+# Open tickets for chosen items (dry run unless --create)
+python3 scripts/radar_export.py radar.json --github OWNER/REPO --ids TDR-001,TDR-004 --assign --create
+JIRA_EMAIL=me@acme.com JIRA_API_TOKEN=... \
+  python3 scripts/radar_export.py radar.json --jira-url https://acme.atlassian.net --jira-project DEBT --min-priority critical --create
 ```
+
+`radar_export.py` writes a fingerprint into every ticket and skips items that already have one, open or closed, so running it again never creates duplicates. With `--assign` it assigns the suggested owner when that owner is a GitHub login. Tokens are read from `GITHUB_TOKEN` / `GH_TOKEN`, or `JIRA_EMAIL` + `JIRA_API_TOKEN` (Jira Cloud) / `JIRA_PAT` (Server and Data Center).
+
+### Owners
+
+Each item has an `ownership` block. The suggested owner is, in this order: the name in the note (`TODO(alice)`), the first owner from `CODEOWNERS` (`.github/`, root or `docs/`, last matching rule wins), the most active recent committer on the file when the line's author has not committed in the churn window, and otherwise the `git blame` author. `summary.by_owner` counts items per owner.
 
 ## ⚙️ Configuration
 
@@ -442,31 +545,36 @@ Full example: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json)
 ```text
 tech-debt-radar/
 ├── SKILL.md                      # the skill: triggers, workflow, edge cases, output rules
+├── action.yml                    # the GitHub Action (uses: ozkurtomer/tech-debt-radar@v1)
 ├── .claude-plugin/               # plugin + marketplace manifests (/plugin install)
 ├── install.sh · install.ps1      # one-line installers for macOS/Linux and Windows
 ├── references/
 │   ├── scoring-rubric.md         # scoring model, floors/caps, analyst adjustments, worked examples
 │   └── output-templates.md       # report, issue-draft and refactor templates (EN/TR titles)
 ├── scripts/
-│   └── radar_scan.py             # cross-platform scanner, Python 3.8+, stdlib only
+│   ├── radar_scan.py             # cross-platform scanner, Python 3.8+, stdlib only
+│   ├── radar_trend.py            # trend chart and badge from --history snapshots
+│   ├── radar_export.py           # open GitHub Issues or Jira tickets for chosen items
+│   └── radar_action.py           # helpers for the GitHub Action (PR comment, outputs, gate)
 ├── examples/
 │   └── .tech-debt-radar.json     # sample team configuration
 ├── docs/
 │   ├── sample-report.md          # complete example: report, issue draft, refactor plan
-│   └── assets/                   # banner and demo GIFs used in this README
+│   ├── real-world/               # runs on requests, fastapi, flask, express and axios
+│   └── assets/                   # banner, demo GIF, HTML report screenshot, trend chart
 ├── tests/
 │   └── test_radar_scan.py        # end-to-end tests with a generated git repo
 └── .github/                      # CI, issue and PR templates
 ```
 
-Only `SKILL.md`, `references/` and `scripts/` are used by Claude at run time; everything else is for humans and CI.
+Only `SKILL.md`, `references/` and `scripts/` are used by Claude at run time; `action.yml` and `scripts/` are used by the GitHub Action; everything else is for humans and CI.
 
 ## ❓ FAQ
 
 <details>
 <summary><b>Does it send my code anywhere?</b></summary>
 
-The scanner runs locally and only reads files and git metadata. Claude Code then reads the scanner's report and the code around important items, exactly like any other Claude Code task in your repository. No other service is contacted. Checking ticket status with the GitHub CLI is optional and read-only.
+The scanner runs locally and only reads files and git metadata. Claude Code then reads the scanner's report and the code around important items, exactly like any other Claude Code task in your repository. No other service is contacted. Checking ticket status with the GitHub CLI is optional and read-only. Only `radar_export.py --create` (GitHub or Jira) and the GitHub Action (PR comment, SARIF upload, trend branch) write anywhere, and only to the places you configure.
 </details>
 
 <details>
@@ -496,7 +604,7 @@ No. The scanner is a fast, explainable heuristic. Claude reads the code for the 
 <details>
 <summary><b>Does it blame people?</b></summary>
 
-No. Reports refer to commits, not people, and the skill is instructed never to rank or shame authors. Author names appear only in the raw JSON/CSV from `git blame`; e-mail addresses never do.
+No. Reports refer to commits, not people, and the skill is instructed never to rank or shame authors. Each item gets one *suggested owner* so the work reaches someone who can act on it (from the note, `CODEOWNERS` or `git blame`), but there is no per-person leaderboard, and e-mail addresses never appear in any output.
 </details>
 
 <details>
@@ -507,8 +615,12 @@ Sub-second on typical repositories (a few hundred files, thousands of commits). 
 
 ## 🗺 Roadmap
 
-- [ ] SARIF output for GitHub code scanning
-- [ ] Trend mode: compare two scans and show debt added or paid off
+- [x] SARIF output for GitHub code scanning
+- [x] Trend mode, trend chart and README badge
+- [x] GitHub Action with PR comments
+- [x] Owners from `CODEOWNERS` and `git blame`
+- [x] Export to GitHub Issues and Jira
+- [ ] Azure DevOps and GitLab export
 - [ ] More natural languages for impact and risk keywords
 - [ ] Optional ticket-status lookup for Jira and Azure DevOps
 

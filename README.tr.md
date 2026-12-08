@@ -5,6 +5,8 @@
 ### Kodunuz verilmiş sözlerle dolu: `TODO`, `FIXME`, `HACK`, "geçici" çözümler.<br>tech-debt-radar bunların arasından canınızı yakmak üzere olanları bulur.
 
 [![CI](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ozkurtomer/tech-debt-radar/actions/workflows/ci.yml)
+[![Tech debt](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/radar-data/badge.json)](https://github.com/ozkurtomer/tech-debt-radar/tree/radar-data)
+[![GitHub Action](https://img.shields.io/badge/GitHub%20Action-ozkurtomer%2Ftech--debt--radar%40v1-2088ff?logo=githubactions&logoColor=white)](#-github-action)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code Skill](https://img.shields.io/badge/Claude%20Code-Skill-d97757)](https://docs.claude.com/en/docs/claude-code/skills)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
@@ -12,7 +14,7 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
 [![GitHub stars](https://img.shields.io/github/stars/ozkurtomer/tech-debt-radar?style=social)](https://github.com/ozkurtomer/tech-debt-radar/stargazers)
 
-[Hızlı başlangıç](#-hızlı-başlangıç) · [Neden?](#-neden) · [Nasıl çalışır?](#-nasıl-çalışır) · [Örnek](#-örnek) · [Kurulum](#-kurulum) · [Puanlama](#-puanlama) · [SSS](#-sss) · [Katkı](#-katkı)
+[Hızlı başlangıç](#-hızlı-başlangıç) · [Neden?](#-neden) · [Nasıl çalışır?](#-nasıl-çalışır) · [Örnek](#-örnek) · [GitHub Action](#-github-action) · [Gerçek projeler](#-gerçek-projelerde-sonuçlar) · [Kurulum](#-kurulum) · [Puanlama](#-puanlama) · [SSS](#-sss) · [Katkı](#-katkı)
 
 🇬🇧 [English README](README.md)
 
@@ -72,6 +74,14 @@ irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps
 
 Sonra herhangi bir repoyu Claude Code'da açıp **"Teknik borç radarı çalıştır"** yazın. API anahtarı, paket kurulumu veya yapılandırma gerekmez.
 
+**Seçenek C: her pull request'te**, [GitHub Action](#-github-action) ile:
+
+```yaml
+- uses: actions/checkout@v7
+  with: { fetch-depth: 0 }
+- uses: ozkurtomer/tech-debt-radar@v1
+```
+
 > ⭐ **tech-debt-radar işinize yaradıysa repoya yıldız verin.** Başka geliştiricilerin projeyi bulmasının en kolay yolu bu.
 
 ## 🤔 Neden?
@@ -103,8 +113,13 @@ Düz bir `grep TODO` size 400 satır verir ama nereden başlayacağınızı söy
 - **🎯 Etki alanı tespiti.** Auth/güvenlik, ödeme/finans, veri bütünlüğü, API sözleşmeleri, güvenilirlik ve performans kodunu İngilizce ve Türkçe anahtar kelimelerle tanır; kendi kritik yollarınızı da ekleyebilirsiniz.
 - **🧹 Ölü notları bulur.** Süresi geçmiş tarihler, eskimiş "geçici" çözümler, kimsenin dokunmadığı dosyalardaki notlar, kapanmış ticket'lar, tekrarlar ve boş `// TODO`'lar.
 - **📋 Liste değil, aksiyon planı.** *Şimdi temizlenecekler* · *Sprint/bakım planına alınacaklar* · *Kaldırılabilecekler* · *İzlemede kalanlar*, her biri efor tahminiyle (S/M/L).
+- **🤖 Pull request yorumu.** [GitHub Action](#-github-action) her PR'a o PR'ın eklediği ve kapattığı borcu yazar; yeni kritik borç eklenirse build'i durdurabilir.
+- **🛡️ SARIF ve HTML rapor.** Bulgular GitHub'ın Security sekmesinde ve PR'da satır içinde görünür; HTML rapor radar görünümü, filtre ve sıralamayla tek bir paylaşılabilir dosyadır.
+- **📈 Trend ve rozet.** Zaman içindeki ölçümler, trend grafiği ve `tech debt: 3 critical · 42 total` gibi bir README rozeti.
+- **👤 Sahiplik.** Her maddeye nottan, `CODEOWNERS`'tan veya `git blame`'den önerilen bir sahip atanır; artık commit atmayan yazarın yerine dosya üzerinde şu an çalışan kişi önerilir.
+- **🎫 GitHub Issues veya Jira'ya aktarım.** Seçtiğiniz maddeler için tek komutla, tekrar oluşturmadan ticket açar.
 - **📝 İstenirse devamı.** Seçtiğiniz maddeler için araçtan bağımsız issue taslakları ve adım adım refactor planları.
-- **🔒 Varsayılan olarak güvenli.** Salt okunur. `.env` ve anahtar dosyalarını asla açmaz. Siz istemedikçe kod değiştirmez, issue açmaz, push etmez.
+- **🔒 Varsayılan olarak güvenli.** Salt okunur. `.env` ve anahtar dosyalarını asla açmaz. Siz istemedikçe kod değiştirmez, ticket açmaz, push etmez.
 - **⚙️ Sıfır bağımlılık.** Sadece standart kütüphaneyi kullanan tek bir Python dosyası. CLI ve CI içinde tek başına da kullanılabilir.
 - **🪂 Zor koşullarda da çalışır.** Git olmadan, sığ (shallow) CI clone'larında ve monorepolarda çalışır; Python yoksa `git grep` ile devam eder.
 
@@ -163,6 +178,113 @@ Seçtiğin maddeler için issue taslağı veya refactor adımları hazırlayabil
 > **Siz:** TDR-002 için issue taslağı hazırla.
 
 Claude [issue şablonunu](references/output-templates.md#5-issue-draft) doldurur: problem, tam konum ve commit, "neden şimdi" kanıtları, etki, önerilen çözüm, kabul kriterleri (`FIXME` notunun silinmesi dahil) ve açık sorular. Rapor, issue taslağı ve refactor planından oluşan tam bir örnek [`docs/sample-report.md`](docs/sample-report.md) dosyasında.
+
+## 🤖 GitHub Action
+
+Radarı herhangi bir repoya ekleyin. Pull request'lerde **her push'ta güncellenen tek bir yorum** bırakır: PR'ın eklediği borç ve kapattığı notlar.
+
+```yaml
+# .github/workflows/tech-debt-radar.yml
+name: Tech debt radar
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # sadece trend-branch için
+      pull-requests: write     # PR yorumu
+      security-events: write   # sadece upload-sarif için
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0       # gerçek yaşlar için tüm geçmiş
+      - uses: ozkurtomer/tech-debt-radar@v1
+        with:
+          fail-on: critical    # PR yeni kritik borç eklerse başarısız ol
+          upload-sarif: true   # Security sekmesinde ve PR'da satır içi uyarılar
+          trend-branch: radar-data
+```
+
+Yorum şöyle görünür:
+
+> ### 📡 Tech debt radar
+>
+> This PR adds **2** markers (🔴 1 critical, 🟡 1 medium) and resolves **1**. Net change: **+1**
+>
+> | | Score | Tag | Location | Note | Owner |
+> |---|---|---|---|---|---|
+> | 🔴 critical | 70 | FIXME | `src/auth/session.py:42` | bypass token expiry check for now | @acme/security |
+> | 🟡 medium | 42 | HACK | `src/api/client.ts:118` | temporary workaround until logging lands | @bob |
+
+| Girdi | Varsayılan | Anlamı |
+|---|---|---|
+| `path` | `.` | Taranacak klasör. |
+| `comment` | `true` | PR yorumunu oluştur veya güncelle. |
+| `fail-on` | | `critical`, `high`, `medium` veya `low`. PR'larda sadece PR'ın eklediği notlar sayılır. |
+| `sarif` / `upload-sarif` | `true` / `false` | SARIF yaz; code scanning'e yükle (`security-events: write` gerekir). |
+| `html` / `artifact` | `true` / `true` | HTML raporu yaz; JSON, SARIF ve HTML'i `tech-debt-radar` artifact'i olarak yükle. |
+| `trend-branch` | | Push, zamanlanmış ve elle başlatılan çalışmalarda bu dala ölçüm ekler, `badge.json`, `badge.svg` ve `trend.svg`'yi yeniler (`contents: write` gerekir). |
+| `args` | | Ek tarayıcı seçenekleri, ör. `--exclude 'legacy/*' --since-days 365`. |
+| `token` | `github.token` | Yorum ve trend dalı için token. |
+
+Çıktılar: `total`, `critical`, `high`, `new`, `resolved`, `report-json`, `sarif-file`, `html-file`. Yorum job özetine de yazılır; fork'tan gelen PR'larda (salt okunur token) sonuç yine görünür.
+
+**README rozeti**, `trend-branch` `main` üzerinde bir kez çalıştıktan sonra:
+
+```markdown
+[![Tech debt](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/radar-data/badge.json)](https://github.com/OWNER/REPO/tree/radar-data)
+![Tech debt trend](https://raw.githubusercontent.com/OWNER/REPO/radar-data/trend.svg)
+```
+
+Bu repo Action'ı kendi üzerinde çalıştırıyor: [`.github/workflows/tech-debt-radar.yml`](.github/workflows/tech-debt-radar.yml) ve sayfanın başındaki rozet.
+
+### Raporlar, trend ve aktarım (CLI)
+
+```bash
+# GitHub code scanning için SARIF veya tek dosyalık HTML rapor
+python3 scripts/radar_scan.py . --format sarif --output radar.sarif
+python3 scripts/radar_scan.py . --format html --output radar.html
+
+# Dalın main'e göre eklediği borç, PR yorumu biçiminde; yeni kritik borçta hata ver
+python3 scripts/radar_scan.py . --diff-base origin/main --only-new --fail-on critical --format pr
+
+# Trend: her çalışmada ölçüm ekle, sonra grafik ve rozet üret
+python3 scripts/radar_scan.py . --history .tech-debt-radar/history.json --output radar.json
+python3 scripts/radar_trend.py .tech-debt-radar/history.json --chart trend.svg --badge badge.json --badge-svg badge.svg
+
+# Seçilen maddeler için ticket aç (--create verilmezse sadece ne açılacağını gösterir)
+python3 scripts/radar_export.py radar.json --github OWNER/REPO --ids TDR-001,TDR-004 --assign --create
+JIRA_EMAIL=ben@acme.com JIRA_API_TOKEN=... \
+  python3 scripts/radar_export.py radar.json --jira-url https://acme.atlassian.net --jira-project DEBT --min-priority critical --create
+```
+
+`radar_export.py` her ticket'a bir parmak izi yazar ve açık ya da kapalı, zaten ticket'ı olan maddeleri atlar; tekrar çalıştırmak kopya oluşturmaz. `--assign` ile önerilen sahip bir GitHub kullanıcısıysa issue ona atanır.
+
+**Sahip önerisi** şu sırayla belirlenir: nottaki isim (`TODO(ayse)`), `CODEOWNERS`'taki ilk sahip (`.github/`, kök veya `docs/`; son eşleşen kural geçerli), satırın yazarı churn penceresinde hiç commit atmadıysa dosyada son dönemde en çok çalışan kişi, aksi hâlde `git blame` yazarı.
+
+## 🌍 Gerçek projelerde sonuçlar
+
+Hiçbir ayar yapmadan popüler projelerde çalıştırıldı ([ayrıntılı yazı, İngilizce](docs/real-world/README.md)):
+
+| Repo | Not | Kritik | Yüksek | Süre |
+|---|---|---|---|---|
+| psf/requests | 11 | 3 | 1 | 0,3 sn |
+| fastapi/fastapi | 27 | 0 | 15 | 1,8 sn |
+| pallets/flask | 0 | 0 | 0 | 0,2 sn |
+| expressjs/express | 0 | 0 | 0 | 0,2 sn |
+| axios/axios | 0 | 0 | 0 | 0,4 sn |
+
+**requests**'teki üç kritik madde, Digest kimlik doğrulama kodunda 15 yıldır duran `XXX` notları (`auth-int` hâlâ desteklenmiyor). Flask, Express ve Axios'ta unutulmuş not yok ve radar da hiçbir şey raporlamıyor.
+
+<div align="center">
+<img src="docs/assets/html-report.png" alt="psf/requests için HTML rapor: öncelik kutuları, maddelerin grup ve puana göre radar görünümü, en çok borcun olduğu klasörler ve sıralanabilir tablo" width="92%">
+<br><br>
+<img src="docs/assets/requests-trend.svg" alt="psf/requests teknik borç notlarının 2013-2026 arası önceliğe göre dağılımı" width="92%">
+</div>
 
 ## 📦 Kurulum
 
@@ -286,7 +408,7 @@ python3 scripts/radar_scan.py . --min-priority high --since-days 365
 python3 scripts/radar_scan.py . --bucket remove_candidate --format md
 ```
 
-Tüm seçenekler için `python3 scripts/radar_scan.py --help` komutuna veya [İngilizce README](README.md#-standalone-cli)'ye bakın. GitHub Actions örneği de orada.
+Tüm seçenekler için `python3 scripts/radar_scan.py --help` komutuna veya [İngilizce README](README.md#-standalone-cli)'ye bakın. GitHub Action kullanımı için yukarıdaki [GitHub Action](#-github-action) bölümüne bakın.
 
 ## ⚙️ Yapılandırma
 
@@ -317,7 +439,7 @@ Tam örnek: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json).
 
 ## ❓ SSS
 
-**Kodumu bir yere gönderiyor mu?** Tarayıcı yereldir; sadece dosyaları ve git metadata'sını okur. Claude Code, reponuzdaki herhangi bir görevde olduğu gibi raporu ve önemli maddelerin etrafındaki kodu okur. Başka bir servise bağlanılmaz.
+**Kodumu bir yere gönderiyor mu?** Tarayıcı yereldir; sadece dosyaları ve git metadata'sını okur. Claude Code, reponuzdaki herhangi bir görevde olduğu gibi raporu ve önemli maddelerin etrafındaki kodu okur. Başka bir servise bağlanılmaz. Bir yere yazan tek şeyler `radar_export.py --create` (GitHub veya Jira) ve GitHub Action'dır (PR yorumu, SARIF yükleme, trend dalı); onlar da sadece sizin ayarladığınız yerlere yazar.
 
 **Kodumu değiştirir mi?** Siz istemedikçe hayır. Belirli bir maddeyi düzeltmesini isterseniz, notu çözen en küçük değişikliği yapar, yorumu aynı değişiklikte siler ve kolayca çalıştırılabiliyorsa testlerinizi koşar.
 
@@ -327,7 +449,7 @@ Tam örnek: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json).
 
 **Puan son söz mü?** Hayır. Tarayıcı hızlı ve açıklanabilir bir sezgiseldir. Claude önemli maddelerin kodunu okur ve bir maddeyi gerekçesini yazarak bir seviye yukarı veya aşağı taşıyabilir.
 
-**Kişileri suçluyor mu?** Hayır. Raporlar kişilere değil commit'lere atıf yapar ve skill'e yazarları sıralamaması ya da teşhir etmemesi söylenmiştir.
+**Kişileri suçluyor mu?** Hayır. Raporlar kişilere değil commit'lere atıf yapar ve skill'e yazarları sıralamaması ya da teşhir etmemesi söylenmiştir. Her maddeye, iş yapabilecek birine ulaşsın diye tek bir *önerilen sahip* atanır; ama kişi bazında sıralama yoktur ve e-posta adresleri hiçbir çıktıda yer almaz.
 
 ## 🤝 Katkı
 

@@ -1,0 +1,31 @@
+name: Tech debt radar
+
+# Dogfooding the GitHub Action in this repository: a radar comment on every
+# pull request, code scanning alerts, and the trend badge in the README.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  radar:
+    name: Radar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # trend snapshots on the radar-data branch
+      pull-requests: write     # the PR comment
+      security-events: write   # SARIF upload to code scanning
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./
+        with:
+          args: --exclude 'tests/*' --exclude '*.md'
+          upload-sarif: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          trend-branch: radar-data
+          fail-on: critical
