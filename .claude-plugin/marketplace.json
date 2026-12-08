@@ -1,0 +1,17 @@
+{
+  "name": "tech-debt-radar",
+  "description": "Tech Debt Radar: prioritize forgotten TODO / FIXME / HACK notes by real risk.",
+  "owner": {
+    "name": "Ömer Özkurt",
+    "url": "https://github.com/ozkurtomer"
+  },
+  "plugins": [
+    {
+      "name": "tech-debt-radar",
+      "source": "./",
+      "description": "Finds forgotten TODO/FIXME/HACK notes, scores them by real risk using git history and turns them into an action plan.",
+      "category": "code-quality",
+      "tags": ["technical-debt", "todo", "fixme", "git", "refactoring"]
+    }
+  ]
+}

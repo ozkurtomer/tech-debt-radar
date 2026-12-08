@@ -83,3 +83,40 @@ jobs:
               sys.exit("\n".join(errors))
           print("SKILL.md OK, description length", len(desc))
           PY
+      - name: Validate plugin and marketplace manifests
+        run: |
+          python - <<'PY'
+          import json, sys
+          plugin = json.load(open(".claude-plugin/plugin.json", encoding="utf-8"))
+          market = json.load(open(".claude-plugin/marketplace.json", encoding="utf-8"))
+          errors = []
+          if plugin.get("name") != "tech-debt-radar":
+              errors.append("plugin.json name must be tech-debt-radar")
+          for key in ("name", "owner", "plugins"):
+              if key not in market:
+                  errors.append("marketplace.json is missing %s" % key)
+          entry = next((p for p in market.get("plugins", []) if p.get("name") == "tech-debt-radar"), None)
+          if not entry or entry.get("source") != "./":
+              errors.append("marketplace.json must list tech-debt-radar with source ./")
+          if errors:
+              sys.exit("\n".join(errors))
+          print("Manifests OK, version", plugin.get("version"))
+          PY
+      - name: Check installer syntax
+        run: sh -n install.sh
+
+  dogfood:
+    name: Radar on this repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Scan this repository with its own radar
+        run: |
+          python scripts/radar_scan.py . --exclude "tests/*" --exclude "*.md" --format md >> "$GITHUB_STEP_SUMMARY"
+          python scripts/radar_scan.py . --exclude "tests/*" --exclude "*.md" --format json --output radar.json
+          python -c "import json; s=json.load(open('radar.json'))['summary']; print('markers:', s['total_markers'], s['by_priority'])"

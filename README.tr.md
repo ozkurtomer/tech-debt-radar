@@ -10,6 +10,7 @@
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-3776ab.svg)](scripts/radar_scan.py)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](scripts/radar_scan.py)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
+[![GitHub stars](https://img.shields.io/github/stars/ozkurtomer/tech-debt-radar?style=social)](https://github.com/ozkurtomer/tech-debt-radar/stargazers)
 
 [Hızlı başlangıç](#-hızlı-başlangıç) · [Neden?](#-neden) · [Nasıl çalışır?](#-nasıl-çalışır) · [Örnek](#-örnek) · [Kurulum](#-kurulum) · [Puanlama](#-puanlama) · [SSS](#-sss) · [Katkı](#-katkı)
 
@@ -50,15 +51,28 @@
 
 ## ⚡ Hızlı başlangıç
 
-```bash
-# 1. Kişisel Claude Code skill'i olarak kur (macOS / Linux)
-git clone https://github.com/ozkurtomer/tech-debt-radar.git ~/.claude/skills/tech-debt-radar
+**Seçenek A: Claude Code eklentisi (önerilen).** Claude Code içinde şunları çalıştırın:
 
-# 2. Herhangi bir repoyu Claude Code'da aç ve şunu yaz:
-#    "Teknik borç radarı çalıştır"
+```text
+/plugin marketplace add ozkurtomer/tech-debt-radar
+/plugin install tech-debt-radar@tech-debt-radar
 ```
 
-API anahtarı, paket kurulumu veya yapılandırma gerekmez. Windows ve ekip kurulumu [Kurulum](#-kurulum) bölümünde.
+**Seçenek B: tek satırla kurulum** (kişisel skill):
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps1 | iex
+```
+
+Sonra herhangi bir repoyu Claude Code'da açıp **"Teknik borç radarı çalıştır"** yazın. API anahtarı, paket kurulumu veya yapılandırma gerekmez.
+
+> ⭐ **tech-debt-radar işinize yaradıysa repoya yıldız verin.** Başka geliştiricilerin projeyi bulmasının en kolay yolu bu.
 
 ## 🤔 Neden?
 
@@ -158,7 +172,31 @@ Claude [issue şablonunu](references/output-templates.md#5-issue-draft) doldurur
 - `git` (isteğe bağlı ama şiddetle önerilir: git olmadan yaş ve churn bilinemez)
 - Python 3.8+ (yalnızca standart kütüphane, `pip install` gerekmez). Python yoksa skill `git grep` ve `git blame` ile devam eder.
 
-### Seçenek 1: kişisel skill (tüm projeleriniz için)
+### Seçenek 1: Claude Code eklenti marketi (önerilen)
+
+Claude Code içinde:
+
+```text
+/plugin marketplace add ozkurtomer/tech-debt-radar
+/plugin install tech-debt-radar@tech-debt-radar
+```
+
+Güncellemek için: `/plugin marketplace update tech-debt-radar`.
+
+### Seçenek 2: kurulum script'i (kişisel skill)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh                 # macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh -s -- --project # ekip için ./.claude/skills içine
+```
+
+```powershell
+irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps1 | iex                        # Windows
+```
+
+Script'i tekrar çalıştırmak mevcut kurulumu günceller.
+
+### Seçenek 3: git clone (kişisel skill)
 
 macOS / Linux:
 
@@ -172,7 +210,7 @@ Windows (PowerShell):
 git clone https://github.com/ozkurtomer/tech-debt-radar.git "$env:USERPROFILE\.claude\skills\tech-debt-radar"
 ```
 
-### Seçenek 2: proje skill'i (git üzerinden ekibinizle paylaşılır)
+### Seçenek 4: proje skill'i (git üzerinden ekibinizle paylaşılır)
 
 ```bash
 git clone https://github.com/ozkurtomer/tech-debt-radar.git .claude/skills/tech-debt-radar
@@ -184,7 +222,7 @@ git add .claude/skills/tech-debt-radar
 
 Yeni bir Claude Code oturumu açın ve *"Hangi skill'ler yüklü?"* diye sorun. Listede `tech-debt-radar` görünmeli.
 
-Kişisel kurulumu güncellemek için: `git -C ~/.claude/skills/tech-debt-radar pull`.
+git ile kurduysanız güncellemek için: `git -C ~/.claude/skills/tech-debt-radar pull`.
 
 ## 🚀 Kullanım
 
@@ -295,9 +333,23 @@ Tam örnek: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json).
 
 Katkılarınızı bekliyoruz: yeni yorum sözdizimleri, başka dillerde anahtar kelimeler, yanlış pozitif bildirimleri ve puanlama iyileştirmeleri. Başlamak için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun ve lütfen [Davranış Kuralları](CODE_OF_CONDUCT.md)'na uyun. Güvenlik bildirimleri için: [SECURITY.md](SECURITY.md).
 
+Yeni misiniz? [good first issue](https://github.com/ozkurtomer/tech-debt-radar/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) etiketli işlerden birini seçin. Her biri neden gerektiğini, hangi dosyalara dokunulacağını ve ne zaman bitmiş sayılacağını anlatıyor.
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+CI her push'ta radarı kendi kodu üzerinde de çalıştırır. Şu anki sonuç: **sıfır not**.
+
+<a href="https://github.com/ozkurtomer/tech-debt-radar/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=ozkurtomer/tech-debt-radar" alt="Katkıda bulunanlar">
+</a>
+
+## ⭐ Yıldız geçmişi
+
+<a href="https://star-history.com/#ozkurtomer/tech-debt-radar&Date">
+  <img alt="Yıldız geçmişi grafiği" src="https://api.star-history.com/svg?repos=ozkurtomer/tech-debt-radar&type=Date" width="600">
+</a>
 
 ## 📄 Lisans
 

@@ -5,13 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Fixed
-
-- Paths were reported relative to the wrong root (and history was lost) when the scanned folder was reached through a symlink, such as macOS temp folders (`/var` → `/private/var`) or Windows short path names.
+## [1.1.0] - 2026-12-08
 
 ### Added
 
+- Install as a Claude Code plugin: `/plugin marketplace add ozkurtomer/tech-debt-radar` then `/plugin install tech-debt-radar@tech-debt-radar`.
+- One-line installers: `install.sh` (macOS/Linux, `--project` for team installs) and `install.ps1` (Windows).
+- CI dogfooding: the radar scans its own code on every push and posts the result to the job summary.
+- Plugin and marketplace manifest validation and installer syntax check in CI.
+- Dependabot for GitHub Actions, `.editorconfig`, `CODEOWNERS`.
+- README: plugin install, star call-to-action, contributors and star history sections.
 - Animated banner, demo GIF and social preview image; README hero rewritten in English and Turkish.
+
+### Fixed
+
+- Paths were reported relative to the wrong root (and history was lost) when the scanned folder was reached through a symlink, such as macOS temp folders (`/var` → `/private/var`) or Windows short path names.
 
 ## [1.0.0] - 2026-12-08
 
@@ -31,5 +39,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `references/output-templates.md`: full, compact and zero-result reports, issue draft and refactor-steps templates, English/Turkish section titles.
 - End-to-end test suite, CI on Linux, macOS and Windows (Python 3.12 and 3.13) plus a Python 3.8 job, issue and PR templates.
 
-[Unreleased]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ozkurtomer/tech-debt-radar/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ozkurtomer/tech-debt-radar/releases/tag/v1.0.0

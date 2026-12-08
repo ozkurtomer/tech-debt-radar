@@ -40,7 +40,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONFIG_FILE_NAME = ".tech-debt-radar.json"
 
 # ---------------------------------------------------------------------------
@@ -484,10 +484,10 @@ def detect_markers(line, tag_re, markers, is_doc):
                 in_comment = True
                 first_word = bool(FIRST_WORD_FILLER_RE.match(prefix[pos + mlen:]))
             elif stripped.startswith("*"):
-                in_comment = True  # block comment continuation ( * TODO ...)
+                in_comment = True  # block comment continuation ( * <tag> ...)
                 first_word = bool(FIRST_WORD_FILLER_RE.match(stripped))
             elif stripped == "" and has_delim and after.strip() != "":
-                in_comment = True  # docstring / block-comment body line like "TODO: ..."
+                in_comment = True  # docstring / block-comment body line like "<tag>: ..."
                 first_word = True
         if not in_comment:
             continue

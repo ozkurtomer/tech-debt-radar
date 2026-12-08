@@ -11,6 +11,7 @@
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](scripts/radar_scan.py)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#requirements)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](CONTRIBUTING.md)
+[![GitHub stars](https://img.shields.io/github/stars/ozkurtomer/tech-debt-radar?style=social)](https://github.com/ozkurtomer/tech-debt-radar/stargazers)
 
 [Quick start](#-quick-start) · [Why](#-why) · [How it works](#-how-it-works) · [Demo](#-demo) · [Install](#-installation) · [Scoring](#-how-items-are-scored) · [CLI](#-standalone-cli) · [FAQ](#-faq) · [Contributing](#-contributing)
 
@@ -51,15 +52,28 @@ Age from `git blame`, churn and hotspots from `git log`, recent bug-fix commits,
 
 ## ⚡ Quick start
 
-```bash
-# 1. Install as a personal Claude Code skill (macOS / Linux)
-git clone https://github.com/ozkurtomer/tech-debt-radar.git ~/.claude/skills/tech-debt-radar
+**Option A: Claude Code plugin (recommended).** Run these inside Claude Code:
 
-# 2. Open any repository in Claude Code and ask:
-#    "Run the tech debt radar"   (or in Turkish: "Teknik borç radarı çalıştır")
+```text
+/plugin marketplace add ozkurtomer/tech-debt-radar
+/plugin install tech-debt-radar@tech-debt-radar
 ```
 
-No API keys, no packages, no configuration. Windows and team installs are covered in [Installation](#-installation).
+**Option B: one-line install** as a personal skill:
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps1 | iex
+```
+
+Then open any repository in Claude Code and ask **"Run the tech debt radar"** (or in Turkish: *"Teknik borç radarı çalıştır"*). No API keys, no packages, no configuration.
+
+> ⭐ **If tech-debt-radar saves you time, please star the repo.** It is the simplest way to help other developers find it.
 
 ## 🤔 Why
 
@@ -206,7 +220,31 @@ _Showing 5 of 9 markers (use --top 0 for all)._
 - `git` (optional, strongly recommended: without it, ages and churn are unknown)
 - Python 3.8+ (standard library only, nothing to `pip install`). Without Python, the skill falls back to `git grep` and `git blame`.
 
-### Option 1: personal skill (all your projects)
+### Option 1: Claude Code plugin marketplace (recommended)
+
+Inside Claude Code:
+
+```text
+/plugin marketplace add ozkurtomer/tech-debt-radar
+/plugin install tech-debt-radar@tech-debt-radar
+```
+
+Updates arrive with `/plugin marketplace update tech-debt-radar`.
+
+### Option 2: installer script (personal skill)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh                 # macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh -s -- --project # into ./.claude/skills for your team
+```
+
+```powershell
+irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps1 | iex                        # Windows
+```
+
+Running the installer again updates an existing install.
+
+### Option 3: git clone (personal skill)
 
 macOS / Linux:
 
@@ -220,7 +258,7 @@ Windows (PowerShell):
 git clone https://github.com/ozkurtomer/tech-debt-radar.git "$env:USERPROFILE\.claude\skills\tech-debt-radar"
 ```
 
-### Option 2: project skill (shared with your team via git)
+### Option 4: project skill (shared with your team via git)
 
 ```bash
 git clone https://github.com/ozkurtomer/tech-debt-radar.git .claude/skills/tech-debt-radar
@@ -232,7 +270,7 @@ git add .claude/skills/tech-debt-radar
 
 Start a new Claude Code session and ask *"What skills are available?"*. You should see `tech-debt-radar`.
 
-To update a personal install later: `git -C ~/.claude/skills/tech-debt-radar pull`.
+To update a git-cloned install later: `git -C ~/.claude/skills/tech-debt-radar pull`.
 
 ## 🚀 Usage
 
@@ -404,6 +442,8 @@ Full example: [`examples/.tech-debt-radar.json`](examples/.tech-debt-radar.json)
 ```text
 tech-debt-radar/
 ├── SKILL.md                      # the skill: triggers, workflow, edge cases, output rules
+├── .claude-plugin/               # plugin + marketplace manifests (/plugin install)
+├── install.sh · install.ps1      # one-line installers for macOS/Linux and Windows
 ├── references/
 │   ├── scoring-rubric.md         # scoring model, floors/caps, analyst adjustments, worked examples
 │   └── output-templates.md       # report, issue-draft and refactor templates (EN/TR titles)
@@ -478,11 +518,30 @@ Ideas welcome in [issues](https://github.com/ozkurtomer/tech-debt-radar/issues).
 
 Contributions are welcome: new comment syntaxes, keywords in more languages, false-positive reports and scoring improvements. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security issues: see [SECURITY.md](SECURITY.md).
 
+New here? Pick one of the [good first issues](https://github.com/ozkurtomer/tech-debt-radar/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Each one explains the why, the files to touch and when it is done.
+
 Run the tests:
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+The CI also runs the radar on its own code on every push. The current result: **zero markers**.
+
+### Contributors
+
+<a href="https://github.com/ozkurtomer/tech-debt-radar/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=ozkurtomer/tech-debt-radar" alt="Contributors">
+</a>
+
+## ⭐ Star history
+
+<a href="https://star-history.com/#ozkurtomer/tech-debt-radar&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ozkurtomer/tech-debt-radar&type=Date&theme=dark">
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=ozkurtomer/tech-debt-radar&type=Date" width="600">
+  </picture>
+</a>
 
 ## 📄 License
 
