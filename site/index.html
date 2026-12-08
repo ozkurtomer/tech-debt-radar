@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tech-debt-radar: rank your TODOs by real risk</title>
+<meta name="description" content="Finds forgotten TODO/FIXME/HACK notes, scores them by real risk with git history and turns them into an action plan. Claude Code skill + GitHub Action.">
+<meta property="og:title" content="tech-debt-radar">
+<meta property="og:description" content="Finds forgotten TODO/FIXME/HACK notes, scores them by real risk with git history and turns them into an action plan. Claude Code skill + GitHub Action.">
+<meta property="og:image" content="https://ozkurtomer.github.io/tech-debt-radar/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#0b0f17;--card:#121826;--text:#e6ebf4;--muted:#9aa5ba;--border:#222b3d;--a:#4ade80;--a2:#22d3ee}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--a)}
+.wrap{max-width:1060px;margin:0 auto;padding:0 20px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.brand{font-weight:800;font-size:18px;color:var(--text);text-decoration:none}
+nav .links a{color:var(--muted);text-decoration:none;margin-left:18px;font-size:15px}nav .links a:hover{color:var(--text)}
+header{text-align:center;padding:44px 0 10px;position:relative}
+header:before{content:"";position:absolute;inset:-40px 0 auto;height:420px;background:radial-gradient(600px 260px at 50% 0,color-mix(in srgb,var(--a) 22%,transparent),transparent);z-index:-1}
+.badge{display:inline-block;border:1px solid var(--border);border-radius:99px;padding:4px 12px;color:var(--muted);font-size:13px;margin-bottom:18px}
+h1{font-size:clamp(32px,5.4vw,56px);line-height:1.1;margin:0 0 16px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--a),var(--a2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--muted);font-size:19px;max-width:720px;margin:0 auto 28px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-block;padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none}
+.btn.primary{background:var(--a);color:#0b0f17}.btn.ghost{border:1px solid var(--border);color:var(--text)}
+.hero{margin:40px auto 0;max-width:880px;border-radius:14px;overflow:hidden;border:1px solid var(--border);box-shadow:0 24px 70px #0009}
+.hero img{width:100%;display:block}
+section{padding:60px 0}
+h2{font-size:30px;margin:0 0 26px;text-align:center;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px}
+.card .ic{font-size:26px}.card h3{margin:8px 0 6px;font-size:17px}.card p{margin:0;color:var(--muted);font-size:15px}
+.install{max-width:760px;margin:0 auto}.install h3{margin:22px 0 8px;font-size:16px;color:var(--muted)}
+pre{position:relative;background:#070a10;border:1px solid var(--border);border-radius:10px;padding:14px 70px 14px 14px;overflow:auto;margin:0}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfe3ff;white-space:pre}
+.copy{position:absolute;top:8px;right:8px;background:var(--card);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
+footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font-size:14px;text-align:center}
+footer a{margin:0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a class="brand" href="#">📡 tech-debt-radar</a>
+<div class="links"><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/ozkurtomer/tech-debt-radar">GitHub</a></div></nav>
+<header>
+  <div class="badge">Claude Code skill · GitHub Action · zero dependencies</div>
+  <h1>Not all TODOs are equal.<br><span>Find the ones about to hurt you.</span></h1>
+  <p class="lead">tech-debt-radar scans your repo for TODO, FIXME and HACK notes, checks how old they are, how often their code changes and whether bugs are already being fixed around them, then gives you a short plan: fix now, schedule, or delete.</p>
+  <div class="cta"><a class="btn primary" href="#install">Get started</a><a class="btn ghost" href="https://github.com/ozkurtomer/tech-debt-radar">★ Star on GitHub</a></div>
+  <div class="hero"><img src="banner.gif" alt="Radar sweep lighting up TODO, FIXME and HACK notes by priority"></div>
+</header>
+<section id="features"><h2>Why tech-debt-radar?</h2><div class="grid"><div class="card"><div class="ic">🔎</div><h3>Finds</h3><p>Real markers inside comments in 80+ file types. Skips vendored, generated and minified code. Ignores look-alikes such as <code>context.TODO()</code>.</p></div><div class="card"><div class="ic">📊</div><h3>Scores with git history</h3><p>Age from <code>git blame</code>, churn and hotspots from <code>git log</code>, recent bug fixes, impact area (auth, payments, data) combined into a transparent 0 to 100 score.</p></div><div class="card"><div class="ic">✅</div><h3>Plans</h3><p>Fix now · Schedule · Remove, each with a reason, an action and an effort size. Issue drafts and refactor plans on request.</p></div><div class="card"><div class="ic">🤖</div><h3>On every pull request</h3><p>GitHub Action with SARIF alerts in the Security tab, PR comments, a debt badge and a fail threshold.</p></div><div class="card"><div class="ic">📈</div><h3>Trends &amp; reports</h3><p>HTML report, trend charts over time and CODEOWNERS-based ownership.</p></div><div class="card"><div class="ic">🪶</div><h3>Zero dependencies</h3><p>One Python 3.8+ stdlib script. macOS, Linux and Windows. Works on any stack.</p></div></div></section>
+<section><h2>See it work</h2><div class="hero" style="margin-top:0"><img src="demo.gif" alt="Claude runs the radar and returns a prioritized plan"></div></section>
+<section id="install" class="install"><h2>Install</h2><h3>Claude Code plugin (recommended)</h3><pre><code>/plugin marketplace add ozkurtomer/tech-debt-radar
+/plugin install tech-debt-radar@tech-debt-radar</code><button class="copy" aria-label="Copy">Copy</button></pre><h3>One-line install (macOS / Linux)</h3><pre><code>curl -fsSL https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.sh | sh</code><button class="copy" aria-label="Copy">Copy</button></pre><h3>Windows (PowerShell)</h3><pre><code>irm https://raw.githubusercontent.com/ozkurtomer/tech-debt-radar/main/install.ps1 | iex</code><button class="copy" aria-label="Copy">Copy</button></pre><h3>GitHub Action</h3><pre><code>- uses: actions/checkout@v7
+  with: { fetch-depth: 0 }
+- uses: ozkurtomer/tech-debt-radar@v1</code><button class="copy" aria-label="Copy">Copy</button></pre><h3>Standalone CLI</h3><pre><code>python3 scripts/radar_scan.py . --format md --top 5</code><button class="copy" aria-label="Copy">Copy</button></pre></section>
+</div>
+<footer>MIT · <a href="https://github.com/ozkurtomer/tech-debt-radar">GitHub</a><a href="https://github.com/ozkurtomer/tech-debt-radar/blob/main/README.tr.md">Türkçe</a><a href="https://github.com/marketplace/actions/tech-debt-radar">Marketplace</a> · Made by <a href="https://github.com/ozkurtomer">Ömer Özkurt</a></footer>
+<script>document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)})</script>
+</body>
+</html>
