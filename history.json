@@ -1,0 +1,26 @@
+{
+  "tool": "tech-debt-radar",
+  "snapshots": [
+    {
+      "date": "2026-12-08",
+      "generated_at": "2026-12-08T20:26:31Z",
+      "head": "ffef57caa0dd",
+      "branch": "main",
+      "version": "1.2.0",
+      "total": 0,
+      "by_priority": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      },
+      "by_bucket": {
+        "fix_now": 0,
+        "schedule": 0,
+        "remove_candidate": 0,
+        "monitor": 0
+      },
+      "by_tag": {}
+    }
+  ]
+}
